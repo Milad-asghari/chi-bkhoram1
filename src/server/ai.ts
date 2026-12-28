@@ -1,5 +1,5 @@
 import { GoogleGenAI } from "@google/genai";
-import type { Profile } from "../lib/types";
+import type { Profile } from "../lib/types.js";
 
 export interface AiStatus {
   provider: "gemini" | "none";

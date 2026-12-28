@@ -9,9 +9,9 @@
    منطق وارد نمی‌شود.
    =========================================================== */
 
-import { FOODS, PANTRY_ITEMS, MEAL_LABELS, WEIGHT_LABELS, type Food } from "./foods";
-import type { Profile, Condition, FeedbackState, FridgeItem, GeoCoords, ScoredFood, PlanDay } from "./types";
-import { ingredientMatches, isPantryIngredient, canonIngredient, normalizeText } from "./matching";
+import { FOODS, PANTRY_ITEMS, MEAL_LABELS, WEIGHT_LABELS, type Food } from "./foods.js";
+import type { Profile, Condition, FeedbackState, FridgeItem, GeoCoords, ScoredFood, PlanDay } from "./types.js";
+import { ingredientMatches, isPantryIngredient, canonIngredient, normalizeText } from "./matching.js";
 
 const ACTIVITY_FACTOR = { low: 1.3, medium: 1.5, high: 1.7 } as const;
 const MEAL_SHARE = { breakfast: 0.25, lunch: 0.35, dinner: 0.3, snack: 0.1 } as const;

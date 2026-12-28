@@ -5,8 +5,8 @@
    گرفته می‌شود و مترادف‌ها از کاتالوگ مواد می‌آیند.
    =========================================================== */
 
-import { CANON_MAP, INGREDIENTS, INGREDIENT_BY_ID, PANTRY_ITEM_IDS } from "./ingredients";
-import { FOODS } from "./foods";
+import { CANON_MAP, INGREDIENTS, INGREDIENT_BY_ID, PANTRY_ITEM_IDS } from "./ingredients.js";
+import { FOODS } from "./foods.js";
 
 export function normalizeDigits(str: string): string {
   const fa = "۰۱۲۳۴۵۶۷۸۹";

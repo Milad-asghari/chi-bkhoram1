@@ -4,8 +4,8 @@
      خروج و ورود مجدد باقی می‌مانند.
    =========================================================== */
 
-import type { Profile, FridgeItem, FeedbackState, PlanDay } from "./types";
-import { PANTRY_ITEMS } from "./foods";
+import type { Profile, FridgeItem, FeedbackState, PlanDay } from "./types.js";
+import { PANTRY_ITEMS } from "./foods.js";
 
 const STORAGE_KEY = "chibekhoram.store";
 const STORAGE_VERSION = 1;

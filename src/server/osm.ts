@@ -16,9 +16,9 @@
    فعال است؛ این هشدار در رابط کاربری هم نمایش داده می‌شود.
    =========================================================== */
 
-import { cacheGet, cacheSet, TTL } from "./cache";
-import { haversineM } from "../lib/scoring";
-import type { RealRestaurant } from "../lib/types";
+import { cacheGet, cacheSet, TTL } from "./cache.js";
+import { haversineM } from "../lib/scoring.js";
+import type { RealRestaurant } from "../lib/types.js";
 
 const UA = "ChiBekhoram/1.0 (Iranian food assistant app; contact via app owner)";
 const OVERPASS_MIRRORS = [

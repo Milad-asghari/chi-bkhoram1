@@ -13,9 +13,9 @@
       باریک) و کلیدواژه‌ی موقعیت فقط امتیاز مثبت می‌دهد.
    =========================================================== */
 
-import { FOODS, type Food } from "./foods";
-import type { Profile, FeedbackState, PlanDay } from "./types";
-import { hardExclusion, isFavoriteFood, buildShoppingList, type ShoppingItem } from "./scoring";
+import { FOODS, type Food } from "./foods.js";
+import type { Profile, FeedbackState, PlanDay } from "./types.js";
+import { hardExclusion, isFavoriteFood, buildShoppingList, type ShoppingItem } from "./scoring.js";
 
 export type GatheringRole = "main" | "snack" | "sweet" | "fresh" | "portable";
 

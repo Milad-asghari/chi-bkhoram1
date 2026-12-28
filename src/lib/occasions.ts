@@ -5,10 +5,10 @@
    وارد نشده تا چیزی حدسی یا نادرست نمایش داده نشود.
    =========================================================== */
 
-import { FOODS, type Food } from "./foods";
-import type { Profile, FeedbackState } from "./types";
-import { hardExclusion, isFavoriteFood } from "./scoring";
-import type { JalaliDate, Season } from "./jalali";
+import { FOODS, type Food } from "./foods.js";
+import type { Profile, FeedbackState } from "./types.js";
+import { hardExclusion, isFavoriteFood } from "./scoring.js";
+import type { JalaliDate, Season } from "./jalali.js";
 
 export interface DayOccasion {
   id: string;

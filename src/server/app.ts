@@ -1,13 +1,13 @@
 import express, { type Request, type Response } from "express";
 import { z } from "zod";
-import { getAiStatusAsync, aiChatReply, aiFridgeIdeas, aiParseCondition, aiRecognizeFoodImage } from "./ai";
-import { cacheGet, cacheSet, TTL } from "./cache";
-import { getNearbyRestaurants, nominatimReverse, searchPlacesNear } from "./osm";
-import { clientKey, LIMITS, rateLimit } from "./ratelimit";
-import { parseQuickText } from "../lib/parser";
-import { canonIngredient, isKnownIngredient } from "../lib/matching";
-import { INGREDIENT_BY_ID } from "../lib/ingredients";
-import { wmoDescribe, weatherMoodOf, type WeatherNow } from "../lib/weather";
+import { getAiStatusAsync, aiChatReply, aiFridgeIdeas, aiParseCondition, aiRecognizeFoodImage } from "./ai.js";
+import { cacheGet, cacheSet, TTL } from "./cache.js";
+import { getNearbyRestaurants, nominatimReverse, searchPlacesNear } from "./osm.js";
+import { clientKey, LIMITS, rateLimit } from "./ratelimit.js";
+import { parseQuickText } from "../lib/parser.js";
+import { canonIngredient, isKnownIngredient } from "../lib/matching.js";
+import { INGREDIENT_BY_ID } from "../lib/ingredients.js";
+import { wmoDescribe, weatherMoodOf, type WeatherNow } from "../lib/weather.js";
 
 const WEATHER_TTL = 15 * 60 * 1000;
 const ALLOWED_RESTAURANT_TYPES = ["restaurant", "fast_food", "cafe"] as const;

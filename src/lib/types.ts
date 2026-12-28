@@ -60,7 +60,7 @@ export interface FridgeItem {
 }
 
 export interface ScoredFood {
-  food: import("./foods").Food;
+  food: import("./foods.js").Food;
   score: number;
   raw: number;
   factors: string[];
@@ -75,26 +75,9 @@ export interface FeedbackState {
   rejectedThisSession: string[];
 }
 
-export interface PriceQuote {
-  amount: number;
-  currency: string;
-  source: string;
-  sourceUrl?: string;
-  fetchedAt: string;
-}
-
 export interface PlanDay {
   day: string;
   slots: Record<string, string | null>;
-}
-
-export interface ScoredFood {
-  food: import("./foods").Food;
-  score: number;
-  raw: number;
-  factors: string[];
-  excluded: boolean;
-  wantHit: boolean;
 }
 
 export interface RealRestaurant {

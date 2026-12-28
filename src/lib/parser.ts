@@ -6,10 +6,10 @@
    موتور فقط هنگام قطعی سرویس به‌کار می‌رود.
    =========================================================== */
 
-import { FOODS, PANTRY_ITEMS } from "./foods";
-import { INGREDIENTS } from "./ingredients";
-import { normalizeText, normalizeForMatch, wordsOf } from "./matching";
-import type { Condition } from "./types";
+import { FOODS, PANTRY_ITEMS } from "./foods.js";
+import { INGREDIENTS } from "./ingredients.js";
+import { normalizeText, normalizeForMatch, wordsOf } from "./matching.js";
+import type { Condition } from "./types.js";
 
 const WANT_STOP_WORDS = [
   "با", "و", "در", "از", "به", "را", "که", "برای", "یا", "ولی", "اما", "هم", "تو", "توی", "من", "ما",
