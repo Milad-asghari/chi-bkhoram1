@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { RotateCcw, Send, Sparkles, Trash2, X } from "lucide-react";
 import type { Profile } from "@/lib/types";
 import { Spinner } from "./ui";
@@ -12,9 +12,6 @@ interface Props {
   open: boolean;
   onClose: () => void;
   profile: Profile;
-  aiEnabled: boolean;
-  aiLabel?: string;
-  aiModel?: string;
   contextSummary: string;
 }
 
@@ -25,15 +22,33 @@ const QUICK_PROMPTS = [
   "برای دورهمی ۴ نفره چی درست کنم که همه دوست داشته باشن؟",
 ];
 
-export function AiAssistant({
-  open,
-  onClose,
-  profile,
-  aiEnabled,
-  aiLabel = "GapGPT",
-  aiModel = "",
-  contextSummary,
-}: Props) {
+function renderInlineBold(text: string, keyPrefix: string) {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return <strong key={`${keyPrefix}-${idx}`}>{part.slice(2, -2)}</strong>;
+    }
+    return <Fragment key={`${keyPrefix}-${idx}`}>{part}</Fragment>;
+  });
+}
+
+function renderFormattedText(content: string) {
+  const lines = content.split("\n");
+  return lines.map((line, idx) => {
+    const trimmed = line.trim();
+    if (!trimmed) return <br key={idx} />;
+    const isBullet = /^[-•*]\s+/.test(trimmed);
+    const body = isBullet ? trimmed.replace(/^[-•*]\s+/, "") : line;
+    return (
+      <div key={idx} className={isBullet ? "ai-msg-bullet" : "ai-msg-line"}>
+        {isBullet && <span aria-hidden="true">• </span>}
+        {renderInlineBold(body, String(idx))}
+      </div>
+    );
+  });
+}
+
+export function AiAssistant({ open, onClose, profile, contextSummary }: Props) {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -47,11 +62,11 @@ export function AiAssistant({
   }, [messages, busy, notice]);
 
   useEffect(() => {
-    if (open && aiEnabled) {
+    if (open) {
       const id = window.setTimeout(() => inputRef.current?.focus(), 120);
       return () => window.clearTimeout(id);
     }
-  }, [open, aiEnabled]);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -100,11 +115,11 @@ export function AiAssistant({
       if (j.ok && j.reply) {
         setMessages((m) => [...m, { role: "assistant", content: j.reply! }]);
       } else {
-        setNotice(j.message || j.error || "پاسخی دریافت نشد؛ لطفاً دوباره تلاش کنید.");
+        setNotice(j.error || j.message || "پاسخی دریافت نشد؛ لطفاً دوباره تلاش کنید.");
         setLastFailedText(text);
       }
     } catch {
-      setNotice("ارتباط با سرور برقرار نشد.");
+      setNotice("ارتباط با سرور برقرار نشد؛ لطفاً دوباره تلاش کنید.");
       setLastFailedText(text);
     } finally {
       setBusy(false);
@@ -141,11 +156,7 @@ export function AiAssistant({
             <Sparkles size={18} strokeWidth={2} className="ai-head-icon" aria-hidden="true" />
             <div>
               <h3>دستیار هوشمند چی بخورم؟</h3>
-              <p className="ai-head-sub">
-                {aiEnabled
-                  ? `متصل به ${aiLabel}${aiModel ? ` · ${aiModel}` : ""}`
-                  : "در انتظار تنظیم GAPGPT_API_KEY روی سرور"}
-              </p>
+              <p className="ai-head-sub">پیشنهاد غذا بر اساس سلیقه و محدودیت‌های شما</p>
             </div>
           </div>
           <div className="ai-head-actions">
@@ -171,8 +182,8 @@ export function AiAssistant({
           {messages.length === 0 && (
             <div className="ai-empty">
               <p className="empty-state" style={{ margin: 0 }}>
-                هرچی در یخچال داری یا هوس کردی بنویس؛ دستیار با توجه به پروفایل و محدودیت‌های
-                غذایی شما پیشنهاد کوتاه و عملی می‌دهد.
+                هرچی در یخچال داری یا هوس کردی بنویس؛ بر اساس پروفایل و محدودیت‌های غذایی شما
+                پیشنهاد کوتاه و عملی می‌دهد.
               </p>
               <div className="ai-suggestions">
                 {QUICK_PROMPTS.map((prompt) => (
@@ -180,7 +191,7 @@ export function AiAssistant({
                     key={prompt}
                     type="button"
                     className="ai-suggestion-btn"
-                    disabled={!aiEnabled || busy}
+                    disabled={busy}
                     onClick={() => void sendText(prompt)}
                   >
                     {prompt}
@@ -192,7 +203,7 @@ export function AiAssistant({
 
           {messages.map((m, i) => (
             <div key={i} className={`ai-msg ${m.role}`}>
-              {m.content}
+              {m.role === "assistant" ? renderFormattedText(m.content) : m.content}
             </div>
           ))}
 
@@ -201,7 +212,7 @@ export function AiAssistant({
           {notice && (
             <div className="error-banner ai-error-row" role="alert">
               <span>{notice}</span>
-              {lastFailedText && aiEnabled && (
+              {lastFailedText && (
                 <button type="button" className="ai-retry-btn" onClick={handleRetry}>
                   <RotateCcw size={13} aria-hidden="true" />
                   تلاش مجدد
@@ -225,31 +236,19 @@ export function AiAssistant({
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder={
-              aiEnabled
-                ? "سوال یا مواد یخچالت را بنویس…"
-                : "ابتدا GAPGPT_API_KEY را در سرور یا Vercel تنظیم کنید"
-            }
-            disabled={!aiEnabled || busy}
+            placeholder="سوال یا مواد یخچالت را بنویس…"
+            disabled={busy}
           />
           <button
             type="submit"
             className="btn-primary ai-send-btn"
-            disabled={!aiEnabled || busy || !input.trim()}
+            disabled={busy || !input.trim()}
             aria-label="ارسال پیام"
           >
             <Send size={15} aria-hidden="true" />
             ارسال
           </button>
         </form>
-
-        {!aiEnabled && (
-          <p className="ai-note">
-            برای فعال‌شدن چت‌بات هوش مصنوعی، متغیر محیطی <b>GAPGPT_API_KEY</b> (و در صورت نیاز{" "}
-            <b>GAPGPT_BASE_URL</b> و <b>GAPGPT_MODEL</b>) را در تنظیمات سرور یا پنل Vercel
-            قرار دهید. کلید هرگز در مرورگر کاربر نمایش داده نمی‌شود.
-          </p>
-        )}
       </div>
     </div>
   );

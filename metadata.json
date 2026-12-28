@@ -1,6 +1,6 @@
 {
   "name": "چی بخورم؟ | دستیار انتخاب غذا",
-  "description": "دستیار انتخاب غذا بر اساس مواد یخچال، شرایط و سلیقه با چت‌بات هوشمند GapGPT و رستوران‌های واقعی OpenStreetMap، آماده استقرار روی Vercel.",
+  "description": "بر اساس مواد یخچال، شرایط، آب‌وهوا و سلیقه‌ی شما پیشنهاد غذا می‌دهد؛ مجهز به چت‌بات هوشمند، تشخیص مواد از عکس و جست‌وجوی رستوران‌های واقعی از OpenStreetMap.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

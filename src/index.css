@@ -1139,3 +1139,12 @@ textarea { resize: vertical; line-height: 1.9; }
   white-space: nowrap;
   flex-shrink: 0;
 }
+
+.ai-msg-line {
+  line-height: 1.9;
+}
+
+.ai-msg-bullet {
+  line-height: 1.9;
+  padding-inline-start: 4px;
+}

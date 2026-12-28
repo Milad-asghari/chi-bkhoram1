@@ -28,7 +28,6 @@ interface Props {
   addItem: (name: string) => boolean;
   removeItem: (id: string) => void;
   updateItem: (id: string, patch: Partial<FridgeItem>) => void;
-  aiEnabled: boolean;
   toast: (m: string) => void;
 }
 
@@ -39,7 +38,6 @@ export function FridgeScreen({
   addItem,
   removeItem,
   updateItem,
-  aiEnabled,
   toast,
 }: Props) {
   const [input, setInput] = useState("");
@@ -115,7 +113,7 @@ export function FridgeScreen({
       });
       const j = await res.json();
       if (j.ok && j.ideas?.length) setAiIdeas(j.ideas);
-      else setAiMsg(j.message || "ایده‌ای پیدا نشد");
+      else setAiMsg(j.error || j.message || "ایده‌ای پیدا نشد");
     } catch {
       setAiMsg("ارتباط با سرور برقرار نشد");
     } finally {
@@ -140,7 +138,7 @@ export function FridgeScreen({
       if (j.ok && j.matched?.length) {
         setPhotoFound(j.matched.map((m: any) => ({ canonical: m.canonical, known: m.known })));
       } else {
-        setAiMsg(j.message || "ماده‌ای شناسایی نشد");
+        setAiMsg(j.error || j.message || "ماده‌ای شناسایی نشد");
       }
     } catch {
       setAiMsg("پردازش عکس ناموفق بود");
@@ -326,12 +324,11 @@ export function FridgeScreen({
         <button
           type="button"
           className="btn-secondary"
-          disabled={photoBusy || !aiEnabled}
+          disabled={photoBusy}
           onClick={() => fileRef.current?.click()}
         >
           {photoBusy ? "در حال بررسی عکس…" : "📷 انتخاب عکس مواد"}
         </button>
-        {!aiEnabled && <span style={{ fontSize: 11.5, color: "var(--muted)" }}>نیازمند فعال‌بودن سرویس AI در سرور</span>}
       </div>
       {photoFound && photoFound.length > 0 && (
         <div style={{ marginTop: 10 }}>
@@ -381,16 +378,11 @@ export function FridgeScreen({
       <button
         type="button"
         className="btn-secondary"
-        disabled={!fridgeItems.length || aiLoading || !aiEnabled}
+        disabled={!fridgeItems.length || aiLoading}
         onClick={fetchAiIdeas}
       >
         {aiLoading ? "در حال فکر کردن…" : "✨ بپرس از دستیار هوشمند"}
       </button>
-      {!aiEnabled && (
-        <p style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 6 }}>
-          این بخش به سرویس هوش مصنوعی نیاز دارد؛ در نبود آن، بخش‌های بالا با موتور محلی کار می‌کنند.
-        </p>
-      )}
       {aiMsg && <p className="fridge-note" style={{ marginTop: 10 }}>{aiMsg}</p>}
       {aiIdeas && aiIdeas.length > 0 && (
         <div className="card-list" style={{ marginTop: 10 }}>

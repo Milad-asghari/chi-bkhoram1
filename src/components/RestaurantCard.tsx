@@ -79,9 +79,6 @@ export function RestaurantCard({ rest }: { rest: RealRestaurant }) {
       <p className="source-line">
         منبع: {rest.source} · زمان دریافت: {new Date(rest.fetchedAt).toLocaleString("fa-IR")}
       </p>
-      <p className="source-line" style={{ color: "#8a6414" }}>
-        منو و قیمت این رستوران در این نسخه از هیچ منبع رسمی قابل دریافت نیست و نمایش داده نمی‌شود.
-      </p>
     </article>
   );
 }

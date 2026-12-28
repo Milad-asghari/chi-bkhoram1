@@ -10,7 +10,6 @@ import { faNum } from "./FoodCard";
 interface Props {
   fridgeCount: number;
   hasProfile: boolean;
-  aiEnabled: boolean;
   location: AppLocation | null;
   weather: WeatherNow | null;
   onGoto: (screen: string) => void;
@@ -21,7 +20,6 @@ interface Props {
 export function HomeScreen({
   fridgeCount,
   hasProfile,
-  aiEnabled,
   location,
   weather,
   onGoto,
@@ -120,7 +118,7 @@ export function HomeScreen({
       </div>
 
       <button className="btn-secondary" style={{ marginTop: 14 }} onClick={onOpenAssistant}>
-        بپرس از دستیار هوشمند {aiEnabled ? "(GapGPT)" : "(نیاز به GAPGPT_API_KEY روی سرور)"}
+        بپرس از دستیار هوشمند
       </button>
 
       <p className="disclaimer">

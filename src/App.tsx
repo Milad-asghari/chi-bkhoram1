@@ -46,9 +46,6 @@ export default function App() {
     budgetIgnored: boolean;
   } | null>(null);
   const [quickLoading, setQuickLoading] = useState(false);
-  const [aiEnabled, setAiEnabled] = useState(false);
-  const [aiLabel, setAiLabel] = useState("GapGPT");
-  const [aiModel, setAiModel] = useState("");
   const [aiDrawer, setAiDrawer] = useState(false);
   const [restaurantSubtitle, setRestaurantSubtitle] = useState("");
   const [restaurantTypes, setRestaurantTypes] = useState<string[]>(["restaurant", "fast_food", "cafe"]);
@@ -69,16 +66,6 @@ export default function App() {
     const s = loadStore();
     setStore(s);
     setHydrated(true);
-    fetch("/api/config")
-      .then((r) => r.json())
-      .then((j) => {
-        if (j.ok && j.ai) {
-          setAiEnabled(Boolean(j.ai.enabled));
-          if (j.ai.label) setAiLabel(String(j.ai.label));
-          if (j.ai.model) setAiModel(String(j.ai.model));
-        }
-      })
-      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -320,9 +307,6 @@ export default function App() {
             </div>
           </div>
           <div className="header-chips">
-            <span className={`status-chip ${aiEnabled ? "on" : "off"}`} title={aiEnabled ? `سرویس ${aiLabel} فعال است` : "برای فعال‌سازی، GAPGPT_API_KEY را روی سرور تنظیم کنید"}>
-              {aiEnabled ? `${aiLabel} فعال` : "موتور محلی"}
-            </span>
             <span className="status-chip" title="منبع رستوران‌ها">OSM</span>
           </div>
         </div>
@@ -333,7 +317,6 @@ export default function App() {
           <HomeScreen
             fridgeCount={store.fridgeItems.length}
             hasProfile={hasProfileData}
-            aiEnabled={aiEnabled}
             location={store.profile.location}
             weather={weather}
             onGoto={goto}
@@ -388,7 +371,6 @@ export default function App() {
             addItem={addFridgeItem}
             removeItem={removeFridgeItem}
             updateItem={updateFridgeItem}
-            aiEnabled={aiEnabled}
             toast={toast}
           />
         )}
@@ -481,9 +463,6 @@ export default function App() {
         open={aiDrawer}
         onClose={() => setAiDrawer(false)}
         profile={store.profile}
-        aiEnabled={aiEnabled}
-        aiLabel={aiLabel}
-        aiModel={aiModel}
         contextSummary={contextSummary}
       />
 

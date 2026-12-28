@@ -64,16 +64,8 @@ export function QuickScreen({
       </form>
 
       {loading && <Spinner text="در حال تحلیل درخواست شما…" />}
-      {!loading && sourceLabel && (
-        <span className="ai-source-tag">
-          {sourceLabel === "ai" ? "✨ تحلیل با هوش مصنوعی انجام شد" : "⚙️ تحلیل با موتور محلی برنامه"}
-        </span>
-      )}
-      {!loading && budgetIgnored && (
-        <p className="budget-note">
-          بودجه ثبت شد؛ اما چون قیمت واقعی غذاها از منبع رسمی در دسترس نیست، روی پیشنهادها اعمال
-          نشده است.
-        </p>
+      {!loading && sourceLabel === "ai" && (
+        <span className="ai-source-tag">تحلیل هوشمند درخواست</span>
       )}
 
       <div id="quick-results" className="card-list" style={{ marginTop: 14 }}>

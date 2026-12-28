@@ -43,17 +43,8 @@ export function ResultsScreen({
         </div>
       </div>
 
-      {sourceLabel && (
-        <span className="ai-source-tag">
-          {sourceLabel === "ai" ? "✨ تحلیل با هوش مصنوعی انجام شد" : sourceLabel === "rule" ? "⚙️ تحلیل با موتور محلی برنامه" : "⚙️ AI در دسترس نبود؛ تحلیل با موتور محلی"}
-        </span>
-      )}
-
-      {budgetIgnored && (
-        <p className="budget-note">
-          بودجه‌ی شما ثبت شد، اما تا زمان اتصال منبع قیمت رسمی، قیمت واقعی غذاها در دسترس نیست و
-          فیلتر بودجه روی پیشنهادها اعمال نمی‌شود. هیچ عدد تخمینی جای قیمت نمایش داده نمی‌شود.
-        </p>
+      {sourceLabel === "ai" && (
+        <span className="ai-source-tag">تحلیل هوشمند درخواست</span>
       )}
 
       {condition.wantTerms?.length && !entries.some((e) => e.wantHit) && entries.length > 0 && (

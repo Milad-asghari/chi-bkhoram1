@@ -3,7 +3,6 @@ import { z } from "zod";
 import { getAiStatusAsync, aiChatReply, aiFridgeIdeas, aiParseCondition, aiRecognizeFoodImage } from "./ai";
 import { cacheGet, cacheSet, TTL } from "./cache";
 import { getNearbyRestaurants, nominatimReverse, searchPlacesNear } from "./osm";
-import { getFoodPrices, getPriceStatus } from "./prices";
 import { clientKey, LIMITS, rateLimit } from "./ratelimit";
 import { parseQuickText } from "../lib/parser";
 import { canonIngredient, isKnownIngredient } from "../lib/matching";
@@ -88,10 +87,6 @@ const restaurantsSchema = coordsSchema.extend({
   types: z.string().optional(),
 });
 
-const foodPriceSchema = z.object({
-  food: z.string().trim().min(1).max(80),
-});
-
 export function createApiApp(): express.Express {
   const app = express();
   app.set("trust proxy", 1);
@@ -112,16 +107,13 @@ export function createApiApp(): express.Express {
 
   app.get("/api/config", async (_req: Request, res: Response) => {
     const ai = await getAiStatusAsync();
-    const prices = getPriceStatus();
     return ok(res, {
       version: "1.1.0",
       ai: {
         enabled: ai.enabled,
         provider: ai.provider,
-        label: ai.label,
         model: ai.model,
       },
-      prices,
       osm: {
         provider: "OpenStreetMap (Overpass/Nominatim)",
         license: "ODbL",
@@ -298,41 +290,12 @@ export function createApiApp(): express.Express {
     }
   });
 
-  app.get("/api/prices/food", async (req: Request, res: Response) => {
-    const parsed = foodPriceSchema.safeParse({ food: req.query.food });
-    if (!parsed.success) return fail(res, 400, "نام غذا نامعتبر است");
-
-    const rl = rateLimit(clientKey(req, "price"), LIMITS.osm.limit, LIMITS.osm.windowMs);
-    if (!rl.allowed) return tooMany(res, rl.retryAfterSec);
-
-    const status = getPriceStatus();
-    const result = await getFoodPrices(parsed.data.food);
-    return ok(res, {
-      food: parsed.data.food,
-      quotes: result.quotes,
-      unavailable: result.unavailable,
-      message: result.message,
-      providers: status,
-      note: "قیمت فقط از منبع رسمی متصل دریافت می‌شود؛ زمان دریافت و منبع هر قیمت همراه خودش نمایش داده می‌شود. هیچ قیمت ساختگی یا تخمینی جایی نمایش داده نمی‌شود.",
-    });
-  });
-
   app.post("/api/ai/chat", async (req: Request, res: Response) => {
     const parsed = chatBodySchema.safeParse(req.body);
     if (!parsed.success) return fail(res, 400, "پیام‌های گفت‌وگو معتبر نیست");
 
     const rl = rateLimit(clientKey(req, "ai-chat"), LIMITS.ai.limit, LIMITS.ai.windowMs);
     if (!rl.allowed) return tooMany(res, rl.retryAfterSec);
-
-    const ai = await getAiStatusAsync();
-    if (!ai.enabled) {
-      return ok(res, {
-        source: "unavailable",
-        reply: null,
-        message:
-          "دستیار هوشمند GapGPT هنوز روی سرور فعال نشده است. متغیر GAPGPT_API_KEY را در تنظیمات محیطی سرور یا Vercel اضافه کنید.",
-      });
-    }
 
     const profileInput = parsed.data.profile
       ? {
@@ -346,21 +309,17 @@ export function createApiApp(): express.Express {
         }
       : {};
 
-    const reply = await aiChatReply(
+    const result = await aiChatReply(
       parsed.data.messages,
       profileInput,
       parsed.data.contextSummary || ""
     );
 
-    if (!reply) {
-      return ok(res, {
-        source: "ai-failed",
-        reply: null,
-        message: "سرویس GapGPT موقتاً پاسخ نداد؛ لطفاً چند لحظه بعد دوباره تلاش کنید.",
-      });
+    if (!result.ok || !result.data) {
+      return fail(res, 503, result.error || "سرویس هوش مصنوعی پاسخ نداد؛ لطفاً دوباره تلاش کنید.");
     }
 
-    return ok(res, { source: "ai", provider: ai.label, model: ai.model, reply });
+    return ok(res, { source: "ai", provider: "gemini", reply: result.data });
   });
 
   app.post("/api/ai/fridge-ideas", async (req: Request, res: Response) => {
@@ -370,28 +329,14 @@ export function createApiApp(): express.Express {
     const rl = rateLimit(clientKey(req, "ai-fridge"), LIMITS.ai.limit, LIMITS.ai.windowMs);
     if (!rl.allowed) return tooMany(res, rl.retryAfterSec);
 
-    const ai = await getAiStatusAsync();
-    if (!ai.enabled) {
-      return ok(res, {
-        source: "unavailable",
-        ideas: [],
-        message:
-          "هوش مصنوعی روی این سرور فعال نیست؛ پیشنهادها با موتور محلی برنامه نمایش داده می‌شود.",
-      });
-    }
-
-    const ideas = await aiFridgeIdeas(
+    const result = await aiFridgeIdeas(
       parsed.data.fridgeItems,
       (parsed.data.profile || {}) as Record<string, never>
     );
-    if (!ideas || !ideas.length) {
-      return ok(res, {
-        source: "ai-failed",
-        ideas: [],
-        message: "دستیار هوشمند الان پاسخ نداد؛ پیشنهادهای موتور محلی در دسترس است.",
-      });
+    if (!result.ok || !result.data?.length) {
+      return fail(res, 503, result.error || "پیشنهادی دریافت نشد؛ لطفاً دوباره تلاش کنید.");
     }
-    return ok(res, { source: "ai", ideas });
+    return ok(res, { source: "ai", ideas: result.data });
   });
 
   app.post("/api/ai/parse-condition", async (req: Request, res: Response) => {
@@ -433,31 +378,16 @@ export function createApiApp(): express.Express {
     const rl = rateLimit(clientKey(req, "ai-vision"), 6, LIMITS.ai.windowMs);
     if (!rl.allowed) return tooMany(res, rl.retryAfterSec);
 
-    const ai = await getAiStatusAsync();
-    if (!ai.enabled) {
-      return ok(res, {
-        source: "unavailable",
-        items: [],
-        matched: [],
-        message: "شناسایی از عکس به فعال‌بودن کلید GapGPT روی سرور نیاز دارد.",
-      });
-    }
-
     if (!/^data:image\/(jpeg|png|webp|jpg);base64,/.test(parsed.data.image)) {
       return fail(res, 400, "فرمت عکس باید jpg/png/webp باشد");
     }
 
-    const items = await aiRecognizeFoodImage(parsed.data.image);
-    if (!items) {
-      return ok(res, {
-        source: "ai-failed",
-        items: [],
-        matched: [],
-        message: "سرویس هوش مصنوعی پاسخ نداد؛ می‌توانید مواد را دستی اضافه کنید.",
-      });
+    const result = await aiRecognizeFoodImage(parsed.data.image);
+    if (!result.ok || !result.data) {
+      return fail(res, 503, result.error || "شناسایی مواد از عکس انجام نشد؛ لطفاً دوباره تلاش کنید.");
     }
 
-    const matched = items.map((raw) => {
+    const matched = result.data.map((raw) => {
       const canon = canonIngredient(raw);
       const known = isKnownIngredient(raw) && INGREDIENT_BY_ID[canon];
       return {
@@ -470,7 +400,7 @@ export function createApiApp(): express.Express {
 
     return ok(res, {
       source: "ai",
-      items,
+      items: result.data,
       matched,
       note: "تشخیص هوش مصنوعی ممکن است خطا داشته باشد؛ قبل از افزودن، لیست را بررسی کنید.",
     });
