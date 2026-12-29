@@ -49,29 +49,49 @@ export interface AiCallResult<T> {
   error?: string;
 }
 
+const CALL_TIMEOUT_MS = 22_000;
+
 function formatGeminiError(err: unknown): string {
   const msg = err instanceof Error ? err.message : String(err || "");
   if (/API_KEY_INVALID|invalid api key/i.test(msg)) {
-    return "کلید سرویس هوش مصنوعی معتبر نیست.";
+    return "کلید API هوش مصنوعی معتبر نیست.";
+  }
+  if (/free tier is not available|project-unavailable/i.test(msg)) {
+    return "سرویس Gemini برای این پروژه فعال نیست؛ لطفاً در Settings > Secrets (یا Vercel) کلید API دارای دسترسی یا billing فعال را تنظیم کنید.";
   }
   if (/PERMISSION_DENIED|403/i.test(msg)) {
-    return "دسترسی به سرویس هوش مصنوعی مجاز نیست.";
+    return "دسترسی به سرویس هوش مصنوعی مجاز نیست؛ لطفاً کلید API را بررسی کنید.";
   }
   if (/RESOURCE_EXHAUSTED|429|quota/i.test(msg)) {
     return "سقف درخواست سرویس هوش مصنوعی موقتاً پر شده است؛ کمی بعد دوباره تلاش کنید.";
   }
+  if (/timeout|DEADLINE_EXCEEDED/i.test(msg)) {
+    return "پاسخ‌دهی سرویس هوش مصنوعی طول کشید؛ لطفاً دوباره تلاش کنید.";
+  }
   return "در حال حاضر سرویس هوش مصنوعی پاسخ نداد؛ لطفاً دوباره تلاش کنید.";
 }
 
-async function withRetry<T>(fn: () => Promise<T>, maxRetries = 2): Promise<T> {
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    promise.finally(() => {
+      if (timer) clearTimeout(timer);
+    }),
+    new Promise<T>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("Request timeout")), ms);
+    }),
+  ]);
+}
+
+async function withRetry<T>(fn: () => Promise<T>, maxRetries = 1): Promise<T> {
   let lastErr: unknown;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
-      return await fn();
+      return await withTimeout(fn(), CALL_TIMEOUT_MS);
     } catch (err) {
       lastErr = err;
       const msg = err instanceof Error ? err.message : "";
-      const transient = /5\d\d|UNAVAILABLE|DEADLINE_EXCEEDED|timeout|fetch failed/i.test(msg);
+      const transient = /5\d\d|UNAVAILABLE|DEADLINE_EXCEEDED|fetch failed/i.test(msg);
       if (!transient || attempt === maxRetries) throw err;
       await new Promise((r) => setTimeout(r, 400 * Math.pow(2, attempt)));
     }
