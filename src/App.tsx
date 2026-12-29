@@ -435,9 +435,11 @@ export default function App() {
         </div>
       )}
 
-      <button className="ai-fab" onClick={() => setAiDrawer(true)} aria-label="دستیار هوشمند">
-        ✨
-      </button>
+      {!aiDrawer && (
+        <button className="ai-fab" onClick={() => setAiDrawer(true)} aria-label="دستیار هوشمند">
+          ✨
+        </button>
+      )}
 
       <nav className="tab-bar" aria-label="ناوبری اصلی">
         <button className={screen === "home" ? "active" : ""} onClick={() => setScreen("home")}>

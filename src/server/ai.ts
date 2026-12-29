@@ -49,7 +49,7 @@ export interface AiCallResult<T> {
   error?: string;
 }
 
-const CALL_TIMEOUT_MS = 22_000;
+const CALL_TIMEOUT_MS = 48_000;
 
 function formatGeminiError(err: unknown): string {
   const msg = err instanceof Error ? err.message : String(err || "");
@@ -85,14 +85,17 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 
 async function withRetry<T>(fn: () => Promise<T>, maxRetries = 1): Promise<T> {
   let lastErr: unknown;
+  const startedAt = Date.now();
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
-      return await withTimeout(fn(), CALL_TIMEOUT_MS);
+      const remaining = Math.max(5_000, CALL_TIMEOUT_MS - (Date.now() - startedAt));
+      return await withTimeout(fn(), remaining);
     } catch (err) {
       lastErr = err;
       const msg = err instanceof Error ? err.message : "";
-      const transient = /5\d\d|UNAVAILABLE|DEADLINE_EXCEEDED|fetch failed/i.test(msg);
-      if (!transient || attempt === maxRetries) throw err;
+      const elapsed = Date.now() - startedAt;
+      const transient = /5\d\d|UNAVAILABLE|fetch failed/i.test(msg);
+      if (!transient || elapsed > 12_000 || attempt === maxRetries) throw err;
       await new Promise((r) => setTimeout(r, 400 * Math.pow(2, attempt)));
     }
   }
@@ -148,7 +151,7 @@ export async function aiParseCondition(text: string): Promise<ParsedConditionDto
         model: getGeminiModel(),
         input: text.slice(0, 500),
         system_instruction: PARSE_SYSTEM,
-        generation_config: { thinking_level: "low" },
+        generation_config: { thinking_level: "minimal" },
         store: false,
         response_format: {
           type: "text",
@@ -264,7 +267,7 @@ export async function aiFridgeIdeas(
         model: getGeminiModel(),
         input: `مواد موجود: ${fridgeNames.join("، ")}\n${constraints.join("\n") || "محدودیت خاصی اعلام نشده"}`,
         system_instruction: FRIDGE_SYSTEM,
-        generation_config: { thinking_level: "low" },
+        generation_config: { thinking_level: "minimal" },
         store: false,
         response_format: {
           type: "text",
@@ -362,7 +365,7 @@ export async function aiRecognizeFoodImage(
           },
         ],
         system_instruction: VISION_SYSTEM,
-        generation_config: { thinking_level: "low" },
+        generation_config: { thinking_level: "minimal" },
         store: false,
         response_format: {
           type: "text",
@@ -453,7 +456,7 @@ ${profileLines.length ? "\nپروفایل کاربر:\n" + profileLines.join("\n
         model: getGeminiModel(),
         input: interactionInput,
         system_instruction: systemInstruction,
-        generation_config: { thinking_level: "low" },
+        generation_config: { thinking_level: "minimal" },
         store: false,
       })
     );
