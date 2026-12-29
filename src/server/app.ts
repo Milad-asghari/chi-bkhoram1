@@ -1,12 +1,10 @@
 import express, { type Request, type Response } from "express";
 import { z } from "zod";
-import { getAiStatusAsync, aiChatReply, aiChatStream, aiFridgeIdeas, aiParseCondition, aiRecognizeFoodImage } from "./ai.js";
+import { getAiStatusAsync, aiChatReply, aiChatStream, aiFridgeIdeas, aiParseCondition } from "./ai.js";
 import { cacheGet, cacheSet, TTL } from "./cache.js";
 import { getNearbyRestaurants, nominatimReverse, searchPlacesNear } from "./osm.js";
 import { clientKey, LIMITS, rateLimit } from "./ratelimit.js";
 import { parseQuickText } from "../lib/parser.js";
-import { canonIngredient, isKnownIngredient } from "../lib/matching.js";
-import { INGREDIENT_BY_ID } from "../lib/ingredients.js";
 import { wmoDescribe, weatherMoodOf, type WeatherNow } from "../lib/weather.js";
 
 const WEATHER_TTL = 15 * 60 * 1000;
@@ -68,10 +66,6 @@ const parseConditionSchema = z.object({
   text: z.string().trim().min(2).max(500),
 });
 
-const recognizeFridgeSchema = z.object({
-  image: z.string().trim().min(50).max(5_500_000),
-});
-
 const coordsSchema = z.object({
   lat: z.coerce.number().min(-90).max(90),
   lng: z.coerce.number().min(-180).max(180),
@@ -99,7 +93,7 @@ export function createApiApp(): express.Express {
     next();
   });
 
-  app.use(express.json({ limit: "6mb" }));
+  app.use(express.json({ limit: "512kb" }));
 
   app.get("/api/health", (_req: Request, res: Response) => {
     return res.json({ ok: true, status: "up", time: new Date().toISOString() });
@@ -414,44 +408,6 @@ export function createApiApp(): express.Express {
     const result = { condition, source: ai.enabled ? "rule-fallback" : "rule" };
     cacheSet(cacheKey, result, TTL.aiParse);
     return ok(res, { ...result, cached: false });
-  });
-
-  app.post("/api/ai/recognize-fridge", async (req: Request, res: Response) => {
-    const parsed = recognizeFridgeSchema.safeParse(req.body);
-    if (!parsed.success) {
-      return fail(res, 400, "عکس نامعتبر یا بیش از حد بزرگ است (حداکثر ~۴ مگابایت)");
-    }
-
-    const rl = rateLimit(clientKey(req, "ai-vision"), 6, LIMITS.ai.windowMs);
-    if (!rl.allowed) return tooMany(res, rl.retryAfterSec);
-
-    if (!/^data:image\/(jpeg|png|webp|jpg|gif|bmp);base64,/i.test(parsed.data.image)) {
-      return fail(res, 400, "فرمت عکس پشتیبانی نمی‌شود (jpg/png/webp/gif/bmp)");
-    }
-
-    const result = await aiRecognizeFoodImage(parsed.data.image);
-    if (!result.ok || !result.data) {
-      return fail(res, 503, result.error || "شناسایی مواد از عکس انجام نشد؛ لطفاً دوباره تلاش کنید.");
-    }
-
-    const matched = result.data.map((raw) => {
-      const canon = canonIngredient(raw);
-      const known = isKnownIngredient(raw) && INGREDIENT_BY_ID[canon];
-      return {
-        raw,
-        id: known ? INGREDIENT_BY_ID[canon].id : raw,
-        canonical: known ? INGREDIENT_BY_ID[canon].name : raw,
-        known: Boolean(known),
-        category: known ? INGREDIENT_BY_ID[canon].category : null,
-      };
-    });
-
-    return ok(res, {
-      source: "ai",
-      items: result.data,
-      matched,
-      note: "تشخیص هوش مصنوعی ممکن است خطا داشته باشد؛ قبل از افزودن، لیست را بررسی کنید.",
-    });
   });
 
   return app;

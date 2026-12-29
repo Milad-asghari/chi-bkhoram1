@@ -24,6 +24,7 @@ import { AiAssistant } from "@/components/AiAssistant";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
 import { Toast, Skeletons } from "@/components/ui";
 import { faNum } from "@/components/FoodCard";
+import { Home, Zap, Refrigerator, CalendarDays, User, Sparkles, UtensilsCrossed } from "lucide-react";
 
 type Screen = "home" | "condition" | "results" | "quick" | "fridge" | "planner" | "profile" | "restaurants" | "gathering";
 
@@ -281,7 +282,9 @@ export default function App() {
         <header className="app-header">
           <div className="brand">
             <div className="brand-right">
-              <span className="brand-mark">🍽️</span>
+              <span className="brand-mark" aria-hidden="true">
+                <UtensilsCrossed size={20} strokeWidth={2.2} />
+              </span>
               <div>
                 <h1>چی بخورم؟</h1>
                 <p>دستیار هوشمند انتخاب غذا</p>
@@ -302,7 +305,9 @@ export default function App() {
       <header className="app-header">
         <div className="brand">
           <div className="brand-right">
-            <span className="brand-mark">🍽️</span>
+            <span className="brand-mark" aria-hidden="true">
+              <UtensilsCrossed size={20} strokeWidth={2.2} />
+            </span>
             <div>
               <h1>چی بخورم؟</h1>
               <p>دستیار هوشمند انتخاب غذا</p>
@@ -310,22 +315,28 @@ export default function App() {
           </div>
           <nav className="desktop-nav" aria-label="ناوبری دسکتاپ">
             <button type="button" className={screen === "home" ? "active" : ""} onClick={() => setScreen("home")}>
-              خانه
+              <Home size={15} aria-hidden="true" />
+              <span>خانه</span>
             </button>
             <button type="button" className={screen === "quick" ? "active" : ""} onClick={() => setScreen("quick")}>
-              سریع
+              <Zap size={15} aria-hidden="true" />
+              <span>سریع</span>
             </button>
             <button type="button" className={screen === "fridge" ? "active" : ""} onClick={() => setScreen("fridge")}>
-              یخچال
+              <Refrigerator size={15} aria-hidden="true" />
+              <span>یخچال</span>
             </button>
             <button type="button" className={screen === "planner" ? "active" : ""} onClick={() => setScreen("planner")}>
-              برنامه
+              <CalendarDays size={15} aria-hidden="true" />
+              <span>برنامه</span>
             </button>
             <button type="button" className={screen === "profile" ? "active" : ""} onClick={() => setScreen("profile")}>
-              پروفایل
+              <User size={15} aria-hidden="true" />
+              <span>پروفایل</span>
             </button>
             <button type="button" className="desktop-ai-btn" onClick={() => setAiDrawer(true)}>
-              ✨ دستیار هوشمند
+              <Sparkles size={15} aria-hidden="true" />
+              <span>دستیار هوشمند</span>
             </button>
           </nav>
         </div>
@@ -455,26 +466,31 @@ export default function App() {
       </main>
 
       {!aiDrawer && (
-        <button className="ai-fab" onClick={() => setAiDrawer(true)} aria-label="دستیار هوشمند">
-          ✨
+        <button type="button" className="ai-fab" onClick={() => setAiDrawer(true)} aria-label="دستیار هوشمند">
+          <Sparkles size={22} strokeWidth={2.2} aria-hidden="true" />
         </button>
       )}
 
       <nav className="tab-bar" aria-label="ناوبری اصلی">
-        <button className={screen === "home" ? "active" : ""} onClick={() => setScreen("home")}>
-          <span>🏠</span><span>خانه</span>
+        <button type="button" className={screen === "home" ? "active" : ""} onClick={() => setScreen("home")}>
+          <Home size={20} strokeWidth={screen === "home" ? 2.4 : 1.9} aria-hidden="true" />
+          <span>خانه</span>
         </button>
-        <button className={screen === "quick" ? "active" : ""} onClick={() => setScreen("quick")}>
-          <span>⚡</span><span>سریع</span>
+        <button type="button" className={screen === "quick" ? "active" : ""} onClick={() => setScreen("quick")}>
+          <Zap size={20} strokeWidth={screen === "quick" ? 2.4 : 1.9} aria-hidden="true" />
+          <span>سریع</span>
         </button>
-        <button className={screen === "fridge" ? "active" : ""} onClick={() => setScreen("fridge")}>
-          <span>🧊</span><span>یخچال</span>
+        <button type="button" className={screen === "fridge" ? "active" : ""} onClick={() => setScreen("fridge")}>
+          <Refrigerator size={20} strokeWidth={screen === "fridge" ? 2.4 : 1.9} aria-hidden="true" />
+          <span>یخچال</span>
         </button>
-        <button className={screen === "planner" ? "active" : ""} onClick={() => setScreen("planner")}>
-          <span>📅</span><span>برنامه</span>
+        <button type="button" className={screen === "planner" ? "active" : ""} onClick={() => setScreen("planner")}>
+          <CalendarDays size={20} strokeWidth={screen === "planner" ? 2.4 : 1.9} aria-hidden="true" />
+          <span>برنامه</span>
         </button>
-        <button className={screen === "profile" ? "active" : ""} onClick={() => setScreen("profile")}>
-          <span>👤</span><span>پروفایل</span>
+        <button type="button" className={screen === "profile" ? "active" : ""} onClick={() => setScreen("profile")}>
+          <User size={20} strokeWidth={screen === "profile" ? 2.4 : 1.9} aria-hidden="true" />
+          <span>پروفایل</span>
         </button>
       </nav>
 
