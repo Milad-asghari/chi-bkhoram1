@@ -33,7 +33,6 @@ export function RestaurantsScreen({ location, setLocation, subtitle, initialType
   const [types, setTypes] = useState<string[]>(initialTypes && initialTypes.length ? initialTypes : ["restaurant", "fast_food"]);
   const [state, setState] = useState<FetchState>({ status: "idle" });
   const [items, setItems] = useState<RealRestaurant[]>([]);
-  const [source, setSource] = useState("");
   const [fetchedAt, setFetchedAt] = useState("");
   const [gpsBusy, setGpsBusy] = useState(false);
   const [gpsHint, setGpsHint] = useState("");
@@ -59,7 +58,6 @@ export function RestaurantsScreen({ location, setLocation, subtitle, initialType
         return;
       }
       setItems(j.items);
-      setSource(j.source);
       setFetchedAt(j.fetchedAt);
       setState({ status: "done" });
     } catch {
@@ -127,7 +125,6 @@ export function RestaurantsScreen({ location, setLocation, subtitle, initialType
       const j = await res.json();
       if (j.ok) {
         setItems(j.items);
-        setSource(j.source);
         setFetchedAt(j.fetchedAt);
         setState({ status: "done" });
       } else setState({ status: "error", message: j.error || "خطا" });
@@ -154,7 +151,6 @@ export function RestaurantsScreen({ location, setLocation, subtitle, initialType
       const j = await res.json();
       if (j.ok) {
         setItems(j.items);
-        setSource(j.source);
         setFetchedAt(j.fetchedAt);
         setState({ status: "done" });
       } else setState({ status: "error", message: j.error || "خطا" });
@@ -169,7 +165,7 @@ export function RestaurantsScreen({ location, setLocation, subtitle, initialType
         <h2>🍴 رستوران‌های نزدیک</h2>
       </div>
       <p className="screen-subtitle">
-        جست‌وجوی واقعی رستوران‌ها، فست‌فودها و کافه‌های اطراف بر اساس داده‌ی OpenStreetMap.
+        جست‌وجوی واقعی رستوران‌ها، فست‌فودها و کافه‌های اطراف روی نقشه.
       </p>
 
       {/* موقعیت */}
@@ -243,7 +239,7 @@ export function RestaurantsScreen({ location, setLocation, subtitle, initialType
       {state.status === "done" && (
         <>
           {items.length === 0 ? (
-            <EmptyState text={`در شعاع ${faNum(radius / 1000)} کیلومتری مکان انتخابی، مکانی از این نوع در داده‌ی OpenStreetMap ثبت نشده است. شعاع را بیشتر کنید یا نوع‌ها را تغییر دهید.`} />
+            <EmptyState text={`در شعاع ${faNum(radius / 1000)} کیلومتری مکان انتخابی، مکانی از این نوع روی نقشه ثبت نشده است. شعاع را بیشتر کنید یا نوع‌ها را تغییر دهید.`} />
           ) : (
             <>
               <div className="card-list">
@@ -252,11 +248,11 @@ export function RestaurantsScreen({ location, setLocation, subtitle, initialType
                 ))}
               </div>
               <p className="attr-line">
-                داده‌ی مکانی از {source} — © OpenStreetMap contributors (ODbL) · زمان دریافت:{" "}
+                داده‌ی مکانی از نقشه آنلاین · زمان دریافت:{" "}
                 {new Date(fetchedAt).toLocaleString("fa-IR")}.
                 <br />
-                حضور یک مکان در OpenStreetMap اثبات نمی‌کند که هنوز فعال است؛ پیش از مراجعه صحت را
-                بررسی کنید.
+                حضور یک مکان روی نقشه اثبات نمی‌کند که هنوز فعال است؛ پیش از مراجعه صحت را بررسی
+                کنید.
               </p>
             </>
           )}

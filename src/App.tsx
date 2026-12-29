@@ -196,20 +196,22 @@ export default function App() {
     const types = cuisine.includes("فست‌فود") ? ["fast_food", "restaurant"] : cuisine.includes("صبحانه") ? ["cafe", "restaurant"] : ["restaurant"];
     setRestaurantTypes(types);
     setRestaurantSubtitle(
-      `برای «${food?.name || "این غذا"}» — منوی واقعی رستوران‌ها در این نسخه از منبع رسمی در دسترس نیست؛ اما مکان‌های نزدیکِ از این نوع واقعاً از OpenStreetMap گرفته می‌شود.`
+      `برای «${food?.name || "این غذا"}» — مکان‌های نزدیکِ مرتبط روی نقشه نمایش داده می‌شود.`
     );
     setScreen("restaurants");
   }
 
   /* ---------- یخچال ---------- */
   function addFridgeItem(name: string): boolean {
-    const canon = canonIngredient(name) || name;
-    const exists = store.fridgeItems.some((i) => canonIngredient(i.name) === canonIngredient(name));
+    const trimmed = name.trim();
+    if (!trimmed) return false;
+    const canon = canonIngredient(trimmed);
+    const exists = store.fridgeItems.some((i) => canonIngredient(i.name) === canon);
     if (exists) return false;
     const def = INGREDIENT_BY_ID[canon];
     const item: FridgeItem = {
       id: newId(),
-      name: canon,
+      name: def ? def.id : trimmed,
       qty: null,
       unit: def?.unit || "عدد",
       expiry: null,
@@ -306,13 +308,37 @@ export default function App() {
               <p>دستیار هوشمند انتخاب غذا</p>
             </div>
           </div>
-          <div className="header-chips">
-            <span className="status-chip" title="منبع رستوران‌ها">OSM</span>
-          </div>
+          <nav className="desktop-nav" aria-label="ناوبری دسکتاپ">
+            <button type="button" className={screen === "home" ? "active" : ""} onClick={() => setScreen("home")}>
+              خانه
+            </button>
+            <button type="button" className={screen === "quick" ? "active" : ""} onClick={() => setScreen("quick")}>
+              سریع
+            </button>
+            <button type="button" className={screen === "fridge" ? "active" : ""} onClick={() => setScreen("fridge")}>
+              یخچال
+            </button>
+            <button type="button" className={screen === "planner" ? "active" : ""} onClick={() => setScreen("planner")}>
+              برنامه
+            </button>
+            <button type="button" className={screen === "profile" ? "active" : ""} onClick={() => setScreen("profile")}>
+              پروفایل
+            </button>
+            <button type="button" className="desktop-ai-btn" onClick={() => setAiDrawer(true)}>
+              ✨ دستیار هوشمند
+            </button>
+          </nav>
         </div>
       </header>
 
       <main id="app-main">
+        {(screen === "restaurants" || screen === "gathering") && (
+          <div className="sub-back-bar">
+            <button type="button" className="btn-ghost btn-small" onClick={() => setScreen("home")}>
+              → بازگشت به خانه
+            </button>
+          </div>
+        )}
         {screen === "home" && (
           <HomeScreen
             fridgeCount={store.fridgeItems.length}
@@ -427,13 +453,6 @@ export default function App() {
           />
         )}
       </main>
-
-      {/* رستوران‌ها و دورهمی دکمه‌ی برگشت دارند */}
-      {(screen === "restaurants" || screen === "gathering") && (
-        <div style={{ position: "absolute", top: 74, left: 14, zIndex: 21 }}>
-          <button className="icon-btn" onClick={() => setScreen("home")} aria-label="بازگشت">→</button>
-        </div>
-      )}
 
       {!aiDrawer && (
         <button className="ai-fab" onClick={() => setAiDrawer(true)} aria-label="دستیار هوشمند">

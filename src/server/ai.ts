@@ -356,7 +356,31 @@ export async function aiFridgeIdeas(
   }
 }
 
-const VISION_SYSTEM = `تو موتور شناسایی مواد غذایی هستی. عکس یخچال یا مواد آشپزخانه را ببین و فقط مواد غذایی قابل تشخیص را به فارسی ساده لیست کن (مثلاً «گوجه»، «تخم‌مرغ»، «مرغ»). حداکثر ۱۵ ماده برگردان. اگر مواد غذایی دیده نمی‌شود، آرایه‌ی items را خالی برگردان.`;
+const VISION_SYSTEM = `تو موتور دقیق شناسایی مواد غذایی هستی. عکس یخچال، کابینت یا مواد آشپزخانه را بررسی کن و همه‌ی مواد غذایی قابل تشخیص را به فارسی ساده و کوتاه نام ببر (مثلاً «گوجه»، «تخم‌مرغ»، «مرغ»، «سیب‌زمینی»، «خیار»، «پیاز»، «پنیر»).
+حداکثر ۲۰ ماده برگردان. از نوشتن توضیح اضافه خودداری کن و فقط نام ساده هر ماده را در آرایه‌ی items بگذار. اگر هیچ ماده‌ی غذایی در عکس دیده نمی‌شود، آرایه‌ی items را خالی برگردان.`;
+
+function extractItemsFallback(raw: string | undefined): string[] | null {
+  if (!raw) return null;
+  const parsedObj = safeJsonParse<{ items?: unknown }>(raw);
+  if (parsedObj && Array.isArray(parsedObj.items)) {
+    return parsedObj.items.filter((x): x is string => typeof x === "string");
+  }
+  const parsedArr = safeJsonParse<unknown[]>(raw);
+  if (Array.isArray(parsedArr)) {
+    return parsedArr.filter((x): x is string => typeof x === "string");
+  }
+  // Fallback if model returned plain Persian bullets or comma-separated items
+  const cleaned = raw
+    .replace(/```(?:json)?/gi, "")
+    .replace(/```/g, "")
+    .trim();
+  if (!cleaned || cleaned.startsWith("{")) return null;
+  const lines = cleaned
+    .split(/[\n،,;]+/)
+    .map((s) => s.replace(/^[-*•\d.)\s]+/, "").trim())
+    .filter((s) => s.length >= 2 && s.length <= 35 && !/هیچ|ماده.?ای|ندیدم|نیست/i.test(s));
+  return lines.length > 0 ? lines : null;
+}
 
 export async function aiRecognizeFoodImage(
   base64DataUrl: string
@@ -366,12 +390,14 @@ export async function aiRecognizeFoodImage(
     return { ok: false, data: null, error: "سرویس شناسایی تصویر در دسترس نیست." };
   }
 
-  const match = base64DataUrl.match(/^data:(image\/(?:jpeg|jpg|png|webp));base64,(.+)$/i);
+  const match = base64DataUrl.match(
+    /^data:(image\/(?:jpeg|jpg|png|webp|gif|bmp));base64,(.+)$/i
+  );
   if (!match) {
     return { ok: false, data: null, error: "فرمت تصویر معتبر نیست." };
   }
   const mimeType = match[1].toLowerCase() === "image/jpg" ? "image/jpeg" : match[1].toLowerCase();
-  const base64Data = match[2];
+  const base64Data = match[2].replace(/\s+/g, "");
 
   try {
     const items = await runWithAttempts(async (model) => {
@@ -385,7 +411,7 @@ export async function aiRecognizeFoodImage(
           },
           {
             type: "text",
-            text: "مواد غذایی قابل تشخیص در این عکس را لیست کن.",
+            text: "تمام مواد غذایی، سبزیجات، میوه‌ها، لبنیات، پروتئین‌ها و اقلام خوراکی داخل این عکس را به فارسی ساده لیست کن.",
           },
         ],
         system_instruction: VISION_SYSTEM,
@@ -403,14 +429,20 @@ export async function aiRecognizeFoodImage(
           },
         },
       });
-      const parsed = safeJsonParse<{ items?: unknown }>(interaction.output_text);
-      return parsed && Array.isArray(parsed.items) ? parsed.items : null;
-    });
+      return extractItemsFallback(interaction.output_text);
+    }, 52_000);
 
-    const clean = items
-      .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
-      .map((x) => x.trim().slice(0, 40))
-      .slice(0, 15);
+    const seen = new Set<string>();
+    const clean: string[] = [];
+    for (const raw of items) {
+      const s = raw.trim().slice(0, 40);
+      if (!s) continue;
+      const key = s.replace(/[\u200c\s]+/g, "");
+      if (seen.has(key)) continue;
+      seen.add(key);
+      clean.push(s);
+      if (clean.length >= 20) break;
+    }
 
     return { ok: true, data: clean };
   } catch (err) {

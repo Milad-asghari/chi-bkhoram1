@@ -81,7 +81,7 @@ export function HomeScreen({
         <h2>الان چی بخورم؟</h2>
         <p className="hero-sub">
           در چند ثانیه، بر اساس شرایط الان‌تون، مواد یخچال و سلیقه‌تون چند پیشنهاد بگیرید؛ بعد
-          رستوران واقعی نزدیک خودتون رو از OpenStreetMap پیدا کنید.
+          رستوران واقعی نزدیک خودتون رو روی نقشه پیدا کنید.
         </p>
         <button className="btn-primary" onClick={() => onGoto("condition")}>شروع کنید ←</button>
       </div>

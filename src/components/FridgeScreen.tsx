@@ -1,12 +1,20 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import { Camera, RotateCcw, Check } from "lucide-react";
 import { ingredientsByCategory, CATEGORY_LABELS, INGREDIENTS, type IngredientCategory } from "@/lib/ingredients";
 import { splitFridgeInput, canonIngredient, isKnownIngredient } from "@/lib/matching";
 import { computeFridgeMatches, type FridgeMatch } from "@/lib/scoring";
 import type { FridgeItem, Profile, FeedbackState } from "@/lib/types";
-import { Spinner, EmptyState, Chip } from "./ui";
+import { EmptyState, ErrorBanner } from "./ui";
 import { faNum } from "./FoodCard";
+
+interface PhotoDetectedItem {
+  id: string;
+  canonical: string;
+  known: boolean;
+  selected: boolean;
+}
 
 function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
@@ -48,7 +56,10 @@ export function FridgeScreen({
   const [aiLoading, setAiLoading] = useState(false);
   const [aiMsg, setAiMsg] = useState("");
   const [photoBusy, setPhotoBusy] = useState(false);
-  const [photoFound, setPhotoFound] = useState<{ canonical: string; known: boolean }[] | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState("");
+  const [photoFound, setPhotoFound] = useState<PhotoDetectedItem[] | null>(null);
+  const [lastDataUrl, setLastDataUrl] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const byCat = useMemo(() => ingredientsByCategory(), []);
@@ -121,40 +132,75 @@ export function FridgeScreen({
     }
   }
 
-  async function handlePhoto(file: File) {
-    if (!file) return;
+  async function recognizeDataUrl(dataUrl: string) {
     setPhotoBusy(true);
+    setPhotoError("");
     setPhotoFound(null);
-    setAiMsg("");
     try {
-      // کوچک‌سازی عکس در مرورگر تا حجم زیر ۳MB بماند
-      const dataUrl = await resizeImage(file, 1280, 0.82);
       const res = await fetch("/api/ai/recognize-fridge", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ image: dataUrl }),
       });
-      const j = await res.json();
-      if (j.ok && j.matched?.length) {
-        setPhotoFound(j.matched.map((m: any) => ({ canonical: m.canonical, known: m.known })));
+      const j = await res.json().catch(() => null);
+      if (!res.ok || !j?.ok) {
+        setPhotoError(j?.error || "شناسایی مواد از عکس انجام نشد؛ لطفاً دوباره تلاش کنید.");
+        return;
+      }
+      if (Array.isArray(j.matched) && j.matched.length > 0) {
+        setPhotoFound(
+          j.matched.map((m: { id?: string; canonical?: string; raw?: string; known?: boolean }) => ({
+            id: m.id || m.canonical || m.raw || "",
+            canonical: m.canonical || m.raw || "",
+            known: Boolean(m.known),
+            selected: true,
+          })).filter((x: PhotoDetectedItem) => Boolean(x.canonical))
+        );
       } else {
-        setAiMsg(j.error || j.message || "ماده‌ای شناسایی نشد");
+        setPhotoError("ماده‌ی غذایی مشخصی در این عکس شناسایی نشد. با نور بهتر یا نزدیک‌تر امتحان کنید.");
       }
     } catch {
-      setAiMsg("پردازش عکس ناموفق بود");
+      setPhotoError("ارتباط با سرور برای بررسی عکس برقرار نشد.");
     } finally {
       setPhotoBusy(false);
     }
   }
 
-  function addAllRecognized() {
+  async function handlePhoto(file: File) {
+    if (!file) return;
+    setPhotoError("");
+    setPhotoFound(null);
+    setPhotoBusy(true);
+    try {
+      const dataUrl = await resizeImage(file, 960, 0.78);
+      setPhotoPreview(dataUrl);
+      setLastDataUrl(dataUrl);
+      await recognizeDataUrl(dataUrl);
+    } catch {
+      setPhotoBusy(false);
+      setPhotoError("خواندن این فایل تصویری ممکن نیست؛ لطفاً عکس JPG، PNG یا WebP انتخاب کنید.");
+    }
+  }
+
+  function toggleDetected(idx: number) {
+    setPhotoFound((prev) =>
+      prev ? prev.map((it, i) => (i === idx ? { ...it, selected: !it.selected } : it)) : prev
+    );
+  }
+
+  function addSelectedRecognized() {
     if (!photoFound) return;
     let added = 0;
     for (const it of photoFound) {
-      if (it.known && addItem(it.canonical)) added++;
+      if (!it.selected) continue;
+      if (addItem(it.known ? it.id : it.canonical)) added++;
     }
-    toast(`${faNum(added)} ماده به یخچال اضافه شد`);
-    setPhotoFound(null);
+    if (added > 0) {
+      toast(`${faNum(added)} ماده به یخچال اضافه شد`);
+      setPhotoFound(null);
+    } else {
+      toast("موارد انتخاب‌شده قبلاً در یخچال هستند");
+    }
   }
 
   return (
@@ -168,27 +214,129 @@ export function FridgeScreen({
         لازم نیست وارد شوند.
       </p>
 
-      {/* ورودی آزاد */}
-      <div className="field">
-        <div className="fridge-input-row">
-          <input
-            type="text"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && handleAdd()}
-            placeholder="مثلاً مرغ، تخم‌مرغ، سیب‌زمینی — یا با فاصله پشت‌سرهم"
-            aria-label="افزودن ماده غذایی"
-          />
-          <button type="button" className="btn-secondary" onClick={handleAdd}>
-            افزودن
-          </button>
+      <div className="fridge-top-grid">
+        {/* ورودی آزاد */}
+        <div className="fridge-panel">
+          <h3 className="fridge-panel-title">➕ افزودن سریع ماده</h3>
+          <div className="fridge-input-row">
+            <input
+              type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && handleAdd()}
+              placeholder="مثلاً مرغ، تخم‌مرغ، سیب‌زمینی"
+              aria-label="افزودن ماده غذایی"
+            />
+            <button type="button" className="btn-secondary" onClick={handleAdd}>
+              افزودن
+            </button>
+          </div>
+          {unknownNote.length > 0 && (
+            <p className="fridge-note" style={{ marginTop: 8, marginBottom: 0 }}>
+              این موارد در کاتالوگ نبودند اما اضافه شدند: {unknownNote.join("، ")}.
+            </p>
+          )}
         </div>
-        {unknownNote.length > 0 && (
-          <p className="fridge-note">
-            این موارد در کاتالوگ نبودند: {unknownNote.join("، ")}. از کاتالوگ زیر انتخاب کنید یا
-            ساده‌تر بنویسید.
-          </p>
-        )}
+
+        {/* عکس یخچال با AI */}
+        <div className="fridge-panel fridge-photo-card">
+          <h3 className="fridge-panel-title">
+            <Camera size={16} aria-hidden="true" />
+            <span>شناخت مواد از عکس</span>
+          </h3>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void handlePhoto(f);
+              e.currentTarget.value = "";
+            }}
+          />
+          <div className="photo-row">
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={photoBusy}
+              onClick={() => fileRef.current?.click()}
+            >
+              {photoBusy ? "در حال بررسی عکس…" : photoPreview ? "انتخاب عکس دیگر" : "انتخاب یا گرفتن عکس مواد"}
+            </button>
+            {photoPreview && !photoBusy && (
+              <button
+                type="button"
+                className="btn-ghost btn-small"
+                onClick={() => {
+                  setPhotoPreview(null);
+                  setLastDataUrl(null);
+                  setPhotoFound(null);
+                  setPhotoError("");
+                }}
+              >
+                حذف عکس
+              </button>
+            )}
+          </div>
+
+          {photoPreview && (
+            <div className="photo-preview-wrap">
+              <img src={photoPreview} alt="پیش‌نمایش عکس مواد غذایی" className="photo-preview" />
+            </div>
+          )}
+
+          {photoError && (
+            <div className="photo-error-wrap">
+              <ErrorBanner
+                message={photoError}
+                onRetry={lastDataUrl && !photoBusy ? () => void recognizeDataUrl(lastDataUrl) : undefined}
+              />
+            </div>
+          )}
+
+          {photoFound && photoFound.length > 0 && (
+            <div className="photo-found-box">
+              <p className="fridge-note" style={{ marginBottom: 8 }}>
+                موارد شناسایی‌شده (برای انتخاب یا لغو لمس کنید):
+              </p>
+              <div className="photo-found-chips">
+                {photoFound.map((it, idx) => (
+                  <button
+                    key={`${it.id}-${idx}`}
+                    type="button"
+                    className={`chip ${it.selected ? "selected" : ""}`}
+                    onClick={() => toggleDetected(idx)}
+                  >
+                    {it.selected && <Check size={13} aria-hidden="true" />}
+                    <span>{it.canonical}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="photo-found-actions">
+                <button
+                  type="button"
+                  className="btn-primary"
+                  disabled={!photoFound.some((x) => x.selected)}
+                  onClick={addSelectedRecognized}
+                >
+                  افزودن {faNum(photoFound.filter((x) => x.selected).length)} ماده به یخچال
+                </button>
+                {lastDataUrl && (
+                  <button
+                    type="button"
+                    className="btn-ghost btn-small"
+                    disabled={photoBusy}
+                    onClick={() => void recognizeDataUrl(lastDataUrl)}
+                  >
+                    <RotateCcw size={13} aria-hidden="true" />
+                    <span>بررسی دوباره</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* جست‌وجو و دسته‌بندی */}
@@ -223,57 +371,59 @@ export function FridgeScreen({
       </div>
 
       {/* کاتالوگ */}
-      <div className="catalog-grid">
-        {catalog.map((ing) => {
-          const selected = inFridge.has(ing.id);
-          return (
-            <button
-              key={ing.id}
-              type="button"
-              className={`catalog-item ${selected ? "in-fridge" : ""}`}
-              onClick={() => {
-                if (selected) {
-                  const item = fridgeItems.find((i) => canonIngredient(i.name) === ing.id);
-                  if (item) removeItem(item.id);
-                } else {
-                  addItem(ing.id);
-                }
-              }}
-              title={ing.synonyms.length ? `هم‌ارز: ${ing.synonyms.join("، ")}` : ing.name}
-            >
-              <span>{ing.name}</span>
-              <small>{ing.pantry ? "ماده پایه" : ing.unit}</small>
-            </button>
-          );
-        })}
+      <div className="catalog-wrap">
+        <div className="catalog-grid">
+          {catalog.map((ing) => {
+            const selected = inFridge.has(ing.id);
+            return (
+              <button
+                key={ing.id}
+                type="button"
+                className={`catalog-item ${selected ? "in-fridge" : ""}`}
+                onClick={() => {
+                  if (selected) {
+                    const item = fridgeItems.find((i) => canonIngredient(i.name) === ing.id);
+                    if (item) removeItem(item.id);
+                  } else {
+                    addItem(ing.id);
+                  }
+                }}
+                title={ing.synonyms.length ? `هم‌ارز: ${ing.synonyms.join("، ")}` : ing.name}
+              >
+                <span>{ing.name}</span>
+                <small>{ing.pantry ? "ماده پایه" : ing.unit}</small>
+              </button>
+            );
+          })}
+        </div>
+        {catalog.length === 0 && <EmptyState text="چیزی با این جست‌وجو پیدا نشد." />}
       </div>
-      {catalog.length === 0 && <EmptyState text="چیزی با این جست‌وجو پیدا نشد." />}
 
       {/* مواد انتخاب‌شده با مقدار و انقضا */}
       <h3 className="section-title">مواد داخل یخچال ({faNum(fridgeItems.length)})</h3>
       {fridgeItems.length === 0 ? (
         <EmptyState text="هنوز چیزی در یخچال نیست؛ از کاتالوگ بالا انتخاب کنید." />
       ) : (
-        <div className="fridge-chip-list" style={{ flexDirection: "column" }}>
+        <div className="fridge-chip-list">
           {fridgeItems.map((item) => {
             const badge = expiryBadge(item.expiry);
             return (
-              <div key={item.id} style={{ background: "var(--surface)", border: "1px solid var(--sand)", borderRadius: 14, padding: "10px 12px" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <div key={item.id} className="fridge-item-card">
+                <div className="fridge-item-head">
                   <span className="fridge-chip">
                     {item.name}
                     {badge && <span className={`exp-badge ${badge.cls}`}>{badge.text}</span>}
-                    <button aria-label={`حذف ${item.name}`} onClick={() => removeItem(item.id)}>
+                    <button type="button" aria-label={`حذف ${item.name}`} onClick={() => removeItem(item.id)}>
                       ×
                     </button>
                   </span>
-                  <span className="unit-label" style={{ fontSize: 11, color: "var(--muted)" }}>
+                  <span className="unit-label">
                     {faNum(item.qty ?? "—")} {item.unit}
                   </span>
                 </div>
                 <div className="fridge-item-editor">
-                  <label style={{ fontSize: 11, color: "var(--muted)" }}>
-                    مقدار:
+                  <label>
+                    <span>مقدار ({item.unit}):</span>
                     <input
                       type="number"
                       min={0}
@@ -282,18 +432,17 @@ export function FridgeScreen({
                       onChange={(e) =>
                         updateItem(item.id, { qty: e.target.value === "" ? null : Number(e.target.value) })
                       }
-                      placeholder="بدون مقدار"
+                      placeholder="مثلاً ۲"
                     />
                   </label>
-                  <label style={{ fontSize: 11, color: "var(--muted)", display: "flex", flexDirection: "column" }}>
-                    تاریخ انقضا:
+                  <label>
+                    <span>تاریخ انقضا:</span>
                     <input
                       type="date"
                       value={item.expiry ?? ""}
                       onChange={(e) => updateItem(item.id, { expiry: e.target.value || null })}
                     />
                   </label>
-                  <span />
                 </div>
               </div>
             );
@@ -305,41 +454,6 @@ export function FridgeScreen({
         <p className="fridge-note" style={{ marginTop: 10 }}>
           ⚠️ این مواد تاریخشان گذشته و در پیشنهادها حساب نشدند: {result.ignoredExpired.join("، ")}
         </p>
-      )}
-
-      {/* عکس یخچال با AI */}
-      <h3 className="section-title">📷 شناخت مواد از عکس</h3>
-      <div className="photo-row">
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          hidden
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) handlePhoto(f);
-            e.currentTarget.value = "";
-          }}
-        />
-        <button
-          type="button"
-          className="btn-secondary"
-          disabled={photoBusy}
-          onClick={() => fileRef.current?.click()}
-        >
-          {photoBusy ? "در حال بررسی عکس…" : "📷 انتخاب عکس مواد"}
-        </button>
-      </div>
-      {photoFound && photoFound.length > 0 && (
-        <div style={{ marginTop: 10 }}>
-          <p className="fridge-note">
-            شناسایی‌شده: {photoFound.map((m) => m.canonical).join("، ")} — تایید کنید تا اضافه شوند
-            (تشخیص AI ممکن است خطا داشته باشد).
-          </p>
-          <button type="button" className="btn-primary" onClick={addAllRecognized}>
-            افزودن مواد تاییدشده به یخچال
-          </button>
-        </div>
       )}
 
       {/* نتایج */}
@@ -441,8 +555,32 @@ function FridgeMatchCard({ m }: { m: FridgeMatch }) {
   );
 }
 
-/** کوچک‌سازی عکس در مرورگر برای ارسال سبک به سرور */
-function resizeImage(file: File, maxSide: number, quality: number): Promise<string> {
+/** کوچک‌سازی و تبدیل عکس به JPEG در مرورگر برای ارسال سریع و سبک به سرور */
+async function resizeImage(file: File, maxSide: number, quality: number): Promise<string> {
+  if (typeof createImageBitmap === "function") {
+    try {
+      const bitmap = await createImageBitmap(file);
+      let { width, height } = bitmap;
+      if (width > maxSide || height > maxSide) {
+        const ratio = Math.min(maxSide / width, maxSide / height);
+        width = Math.max(1, Math.round(width * ratio));
+        height = Math.max(1, Math.round(height * ratio));
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.drawImage(bitmap, 0, 0, width, height);
+        bitmap.close?.();
+        return canvas.toDataURL("image/jpeg", quality);
+      }
+      bitmap.close?.();
+    } catch {
+      // Fall back to FileReader + Image below
+    }
+  }
+
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
@@ -451,8 +589,8 @@ function resizeImage(file: File, maxSide: number, quality: number): Promise<stri
         let { width, height } = img;
         if (width > maxSide || height > maxSide) {
           const ratio = Math.min(maxSide / width, maxSide / height);
-          width = Math.round(width * ratio);
-          height = Math.round(height * ratio);
+          width = Math.max(1, Math.round(width * ratio));
+          height = Math.max(1, Math.round(height * ratio));
         }
         const canvas = document.createElement("canvas");
         canvas.width = width;

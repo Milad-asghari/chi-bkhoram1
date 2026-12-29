@@ -276,7 +276,7 @@ export function createApiApp(): express.Express {
         cached: result.cached,
         fetchedAt: result.fetchedAt,
         disclaimer:
-          "داده از OpenStreetMap است (ODbL). حضور یک رستوران در OpenStreetMap اثبات نمی‌کند که هنوز فعال است؛ پیش از مراجعه صحت را بررسی کنید.",
+          "حضور یک رستوران روی نقشه آنلاین اثبات نمی‌کند که هنوز فعال است؛ پیش از مراجعه صحت را بررسی کنید.",
       });
     } catch (e: unknown) {
       if (e instanceof Error && e.message === "OSM_UNAVAILABLE") {
@@ -425,8 +425,8 @@ export function createApiApp(): express.Express {
     const rl = rateLimit(clientKey(req, "ai-vision"), 6, LIMITS.ai.windowMs);
     if (!rl.allowed) return tooMany(res, rl.retryAfterSec);
 
-    if (!/^data:image\/(jpeg|png|webp|jpg);base64,/.test(parsed.data.image)) {
-      return fail(res, 400, "فرمت عکس باید jpg/png/webp باشد");
+    if (!/^data:image\/(jpeg|png|webp|jpg|gif|bmp);base64,/i.test(parsed.data.image)) {
+      return fail(res, 400, "فرمت عکس پشتیبانی نمی‌شود (jpg/png/webp/gif/bmp)");
     }
 
     const result = await aiRecognizeFoodImage(parsed.data.image);
@@ -439,6 +439,7 @@ export function createApiApp(): express.Express {
       const known = isKnownIngredient(raw) && INGREDIENT_BY_ID[canon];
       return {
         raw,
+        id: known ? INGREDIENT_BY_ID[canon].id : raw,
         canonical: known ? INGREDIENT_BY_ID[canon].name : raw,
         known: Boolean(known),
         category: known ? INGREDIENT_BY_ID[canon].category : null,
