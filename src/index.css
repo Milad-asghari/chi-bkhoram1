@@ -48,6 +48,9 @@
 html, body {
   margin: 0;
   padding: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
   background: var(--bg);
   color: var(--ink);
   font-family: "Vazirmatn", "Tahoma", sans-serif;
@@ -56,11 +59,17 @@ html, body {
 
 body {
   min-height: 100dvh;
+}
+
+#root {
+  width: 100%;
+  max-width: 100%;
+  min-height: 100dvh;
   display: flex;
   justify-content: center;
 }
 
-button, input, textarea, select { font-family: inherit; }
+button, input, textarea, select { font-family: inherit; max-width: 100%; }
 button { cursor: pointer; }
 input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-visible {
   outline: 2px solid var(--turquoise);
@@ -71,6 +80,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
 
 .app-shell {
   width: 100%;
+  min-width: 0;
   max-width: 480px;
   min-height: 100dvh;
   background: var(--bg);
@@ -214,7 +224,12 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
 
 /* ---------- صفحات ---------- */
 
-.screen { display: none; }
+.screen {
+  display: none;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
 .screen.active { display: block; animation: fadeIn .25s ease; }
 
 @keyframes fadeIn {
@@ -376,13 +391,17 @@ textarea { resize: vertical; line-height: 1.9; }
 
 /* ---------- کارت‌ها ---------- */
 
-.card-list { display: flex; flex-direction: column; gap: 12px; }
+.card-list { display: flex; flex-direction: column; gap: 12px; width: 100%; min-width: 0; }
 
 @media (min-width: 900px) {
   .card-list {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 14px;
+  }
+  .card-list > .empty-state,
+  .card-list > .btn-more {
+    grid-column: 1 / -1;
   }
 }
 
@@ -627,13 +646,16 @@ textarea { resize: vertical; line-height: 1.9; }
 .fridge-top-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-  margin-bottom: 14px;
+  gap: 10px;
+  margin-bottom: 12px;
+  width: 100%;
+  min-width: 0;
 }
 
 @media (min-width: 900px) {
   .fridge-top-grid {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 14px;
     align-items: start;
   }
 }
@@ -642,14 +664,19 @@ textarea { resize: vertical; line-height: 1.9; }
   background: var(--surface);
   border: 1px solid var(--sand);
   border-radius: var(--radius-md);
-  padding: 14px;
+  padding: 12px;
+  width: 100%;
   min-width: 0;
   box-shadow: var(--shadow-soft);
 }
 
+@media (min-width: 900px) {
+  .fridge-panel { padding: 14px; }
+}
+
 .fridge-panel-title {
-  margin: 0 0 10px;
-  font-size: 14px;
+  margin: 0 0 8px;
+  font-size: 13.5px;
   font-weight: 800;
   display: flex;
   align-items: center;
@@ -661,48 +688,52 @@ textarea { resize: vertical; line-height: 1.9; }
   display: flex;
   gap: 8px;
   align-items: stretch;
+  width: 100%;
   min-width: 0;
 }
 
 .fridge-input-row input {
   flex: 1;
   min-width: 0;
+  padding: 9px 12px;
+  font-size: 13.5px;
 }
 
 .fridge-input-row .btn-secondary {
   width: auto;
   flex-shrink: 0;
   white-space: nowrap;
-  padding: 0 16px;
+  padding: 0 14px;
+  font-size: 13px;
 }
 
-.fridge-search-row { margin-bottom: 10px; }
+.fridge-search-row {
+  margin-bottom: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.fridge-search-row input {
+  padding: 9px 12px;
+  font-size: 13.5px;
+}
 
 .cat-tabs {
   display: flex;
-  gap: 8px;
-  overflow-x: auto;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
   max-width: 100%;
   min-width: 0;
-  padding-bottom: 6px;
   margin-bottom: 10px;
-  -webkit-overflow-scrolling: touch;
-}
-
-@media (min-width: 900px) {
-  .cat-tabs {
-    flex-wrap: wrap;
-    overflow-x: visible;
-  }
 }
 
 .cat-tab {
-  flex-shrink: 0;
-  padding: 7px 14px;
+  padding: 5px 11px;
   border-radius: 999px;
   border: 1px solid var(--sand);
   background: var(--surface);
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--ink);
   white-space: nowrap;
 }
@@ -714,25 +745,27 @@ textarea { resize: vertical; line-height: 1.9; }
   border: 1px solid var(--sand);
   border-radius: var(--radius-md);
   padding: 10px;
-  max-height: 330px;
-  overflow-y: auto;
+  width: 100%;
   min-width: 0;
-}
-
-@media (min-width: 900px) {
-  .catalog-wrap {
-    max-height: 380px;
-    padding: 12px;
-  }
 }
 
 .catalog-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+@media (min-width: 560px) {
+  .catalog-grid {
+    grid-template-columns: repeat(auto-fill, minmax(105px, 1fr));
+    gap: 8px;
+  }
 }
 
 @media (min-width: 900px) {
+  .catalog-wrap { padding: 12px; }
   .catalog-grid {
     grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
   }
@@ -743,12 +776,13 @@ textarea { resize: vertical; line-height: 1.9; }
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  padding: 10px 6px;
+  gap: 2px;
+  padding: 8px 4px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--sand);
   background: var(--bg);
-  font-size: 12px;
+  font-size: 11.5px;
+  line-height: 1.4;
   color: var(--ink);
   min-width: 0;
   text-align: center;
@@ -759,19 +793,38 @@ textarea { resize: vertical; line-height: 1.9; }
 .catalog-item:hover { border-color: var(--turquoise); }
 .catalog-item.in-fridge { background: var(--turquoise-tint); border-color: var(--turquoise); font-weight: 600; }
 
-.catalog-item small { color: var(--muted); font-size: 10px; }
+.catalog-item small { color: var(--muted); font-size: 9.5px; }
+
+.catalog-toggle-btn {
+  margin-top: 8px;
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  color: var(--turquoise-dark);
+  border: 1px dashed var(--sand);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  font-weight: 600;
+}
+
+.catalog-toggle-btn:hover {
+  border-color: var(--turquoise);
+  background: var(--turquoise-tint);
+}
 
 .fridge-chip-list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-  margin-top: 12px;
+  gap: 8px;
+  margin-top: 10px;
+  width: 100%;
+  min-width: 0;
 }
 
 @media (min-width: 900px) {
   .fridge-chip-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
+    gap: 10px;
   }
 }
 
@@ -779,7 +832,8 @@ textarea { resize: vertical; line-height: 1.9; }
   background: var(--surface);
   border: 1px solid var(--sand);
   border-radius: var(--radius-md);
-  padding: 12px;
+  padding: 10px 12px;
+  width: 100%;
   min-width: 0;
   overflow: hidden;
 }
@@ -789,26 +843,52 @@ textarea { resize: vertical; line-height: 1.9; }
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.fridge-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.fridge-edit-btn {
+  padding: 3px 8px;
+  font-size: 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--sand);
+  background: var(--bg);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.fridge-edit-btn:hover,
+.fridge-edit-btn.active {
+  border-color: var(--turquoise);
+  background: var(--turquoise-tint);
+  color: var(--turquoise-dark);
 }
 
 .fridge-item-head .unit-label {
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--muted);
+  white-space: nowrap;
 }
 
 .fridge-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   background: var(--turquoise-tint);
   border: 1px solid var(--turquoise);
   color: var(--turquoise-dark);
   border-radius: 999px;
-  padding: 5px 11px;
-  font-size: 12.5px;
+  padding: 4px 10px;
+  font-size: 12px;
   font-weight: 600;
   max-width: 100%;
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 
@@ -824,17 +904,21 @@ textarea { resize: vertical; line-height: 1.9; }
   font-size: 15px;
   line-height: 1;
   padding: 0 2px;
+  flex-shrink: 0;
 }
 
 .fridge-item-editor {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 10px;
-  margin-top: 10px;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--sand);
+  width: 100%;
   min-width: 0;
 }
 
-@media (max-width: 420px) {
+@media (max-width: 440px) {
   .fridge-item-editor {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -843,21 +927,26 @@ textarea { resize: vertical; line-height: 1.9; }
 .fridge-item-editor label {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  font-size: 11.5px;
+  gap: 3px;
+  font-size: 11px;
   color: var(--muted);
+  width: 100%;
   min-width: 0;
 }
 
 .fridge-item-editor input {
+  display: block;
   width: 100%;
   min-width: 0;
   max-width: 100%;
-  padding: 8px 10px;
+  -webkit-appearance: none;
+  appearance: none;
+  padding: 7px 9px;
   font-size: 12.5px;
+  min-height: 36px;
 }
 
-.fridge-section-title { font-size: 14px; font-weight: 800; margin: 18px 0 8px; display: flex; align-items: center; gap: 6px; }
+.fridge-section-title { font-size: 14px; font-weight: 800; margin: 16px 0 8px; display: flex; align-items: center; gap: 6px; }
 
 .missing-list { color: var(--pomegranate); font-size: 12px; }
 
@@ -866,15 +955,19 @@ textarea { resize: vertical; line-height: 1.9; }
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  width: 100%;
+  min-width: 0;
 }
 
 .photo-row .btn-secondary {
-  flex: 1;
-  min-width: 160px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 9px 12px;
+  font-size: 13px;
 }
 
 .photo-preview-wrap {
-  margin-top: 10px;
+  margin-top: 8px;
   border-radius: var(--radius-sm);
   overflow: hidden;
   border: 1px solid var(--sand);
@@ -884,16 +977,16 @@ textarea { resize: vertical; line-height: 1.9; }
 .photo-preview {
   display: block;
   width: 100%;
-  max-height: 180px;
+  max-height: 160px;
   object-fit: cover;
 }
 
 .photo-error-wrap {
-  margin-top: 10px;
+  margin-top: 8px;
 }
 
 .photo-found-box {
-  margin-top: 10px;
+  margin-top: 8px;
 }
 
 .photo-found-chips {
@@ -906,23 +999,23 @@ textarea { resize: vertical; line-height: 1.9; }
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 6px 11px;
-  font-size: 12.5px;
+  padding: 5px 10px;
+  font-size: 12px;
 }
 
 .photo-found-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 10px;
+  margin-top: 8px;
   align-items: center;
 }
 
 .photo-found-actions .btn-primary {
-  flex: 1;
-  min-width: 180px;
-  padding: 10px 14px;
-  font-size: 13.5px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 9px 12px;
+  font-size: 13px;
 }
 
 .photo-found-actions .btn-ghost {

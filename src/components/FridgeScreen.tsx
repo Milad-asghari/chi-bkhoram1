@@ -60,12 +60,14 @@ export function FridgeScreen({
   const [photoError, setPhotoError] = useState("");
   const [photoFound, setPhotoFound] = useState<PhotoDetectedItem[] | null>(null);
   const [lastDataUrl, setLastDataUrl] = useState<string | null>(null);
+  const [showAllCatalog, setShowAllCatalog] = useState(false);
+  const [expandedItemId, setExpandedItemId] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const byCat = useMemo(() => ingredientsByCategory(), []);
   const catKeys = Object.keys(byCat) as IngredientCategory[];
 
-  const catalog = useMemo(() => {
+  const catalogFull = useMemo(() => {
     const q = query.trim();
     let list: typeof INGREDIENTS = [];
     if (cat === "all") list = INGREDIENTS;
@@ -77,6 +79,9 @@ export function FridgeScreen({
     }
     return list.slice(0, 200);
   }, [query, cat, byCat]);
+
+  const isFiltered = Boolean(query.trim()) || cat !== "all";
+  const catalog = showAllCatalog || isFiltered ? catalogFull : catalogFull.slice(0, 12);
 
   const inFridge = useMemo(() => {
     const set = new Set(fridgeItems.map((i) => canonIngredient(i.name)));
@@ -209,9 +214,7 @@ export function FridgeScreen({
         <h2>🧊 یخچال من</h2>
       </div>
       <p className="screen-subtitle">
-        مواد موجود در خانه را انتخاب کنید؛ غذاهایی که با همان مواد کامل درست می‌شوند بالای فهرست
-        می‌آیند و اگر چیزی کم باشد، دقیقاً همان کمبود اعلام می‌شود. نمک، فلفل، روغن و سایر مواد پایه
-        لازم نیست وارد شوند.
+        مواد موجود را اضافه کنید یا از آن‌ها عکس بگیرید تا غذاهای قابل تهیه فوری پیشنهاد شود.
       </p>
 
       <div className="fridge-top-grid">
@@ -391,22 +394,34 @@ export function FridgeScreen({
                 title={ing.synonyms.length ? `هم‌ارز: ${ing.synonyms.join("، ")}` : ing.name}
               >
                 <span>{ing.name}</span>
-                <small>{ing.pantry ? "ماده پایه" : ing.unit}</small>
+                <small>{ing.pantry ? "پایه" : ing.unit}</small>
               </button>
             );
           })}
         </div>
-        {catalog.length === 0 && <EmptyState text="چیزی با این جست‌وجو پیدا نشد." />}
+        {catalogFull.length === 0 && <EmptyState text="چیزی با این جست‌وجو پیدا نشد." />}
+        {!isFiltered && catalogFull.length > 12 && (
+          <button
+            type="button"
+            className="catalog-toggle-btn"
+            onClick={() => setShowAllCatalog((v) => !v)}
+          >
+            {showAllCatalog
+              ? "نمایش کمتر"
+              : `نمایش همه‌ی ${faNum(catalogFull.length)} ماده کاتالوگ`}
+          </button>
+        )}
       </div>
 
       {/* مواد انتخاب‌شده با مقدار و انقضا */}
       <h3 className="section-title">مواد داخل یخچال ({faNum(fridgeItems.length)})</h3>
       {fridgeItems.length === 0 ? (
-        <EmptyState text="هنوز چیزی در یخچال نیست؛ از کاتالوگ بالا انتخاب کنید." />
+        <EmptyState text="هنوز چیزی در یخچال نیست؛ از بالا انتخاب کنید." />
       ) : (
         <div className="fridge-chip-list">
           {fridgeItems.map((item) => {
             const badge = expiryBadge(item.expiry);
+            const isEditing = expandedItemId === item.id;
             return (
               <div key={item.id} className="fridge-item-card">
                 <div className="fridge-item-head">
@@ -417,33 +432,46 @@ export function FridgeScreen({
                       ×
                     </button>
                   </span>
-                  <span className="unit-label">
-                    {faNum(item.qty ?? "—")} {item.unit}
-                  </span>
+                  <div className="fridge-item-actions">
+                    {item.qty !== null && (
+                      <span className="unit-label">
+                        {faNum(item.qty)} {item.unit}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      className={`fridge-edit-btn ${isEditing ? "active" : ""}`}
+                      onClick={() => setExpandedItemId(isEditing ? null : item.id)}
+                    >
+                      {isEditing ? "بستن" : "جزئیات"}
+                    </button>
+                  </div>
                 </div>
-                <div className="fridge-item-editor">
-                  <label>
-                    <span>مقدار ({item.unit}):</span>
-                    <input
-                      type="number"
-                      min={0}
-                      step="any"
-                      value={item.qty ?? ""}
-                      onChange={(e) =>
-                        updateItem(item.id, { qty: e.target.value === "" ? null : Number(e.target.value) })
-                      }
-                      placeholder="مثلاً ۲"
-                    />
-                  </label>
-                  <label>
-                    <span>تاریخ انقضا:</span>
-                    <input
-                      type="date"
-                      value={item.expiry ?? ""}
-                      onChange={(e) => updateItem(item.id, { expiry: e.target.value || null })}
-                    />
-                  </label>
-                </div>
+                {isEditing && (
+                  <div className="fridge-item-editor">
+                    <label>
+                      <span>مقدار ({item.unit}):</span>
+                      <input
+                        type="number"
+                        min={0}
+                        step="any"
+                        value={item.qty ?? ""}
+                        onChange={(e) =>
+                          updateItem(item.id, { qty: e.target.value === "" ? null : Number(e.target.value) })
+                        }
+                        placeholder="مثلاً ۲"
+                      />
+                    </label>
+                    <label>
+                      <span>تاریخ انقضا:</span>
+                      <input
+                        type="date"
+                        value={item.expiry ?? ""}
+                        onChange={(e) => updateItem(item.id, { expiry: e.target.value || null })}
+                      />
+                    </label>
+                  </div>
+                )}
               </div>
             );
           })}
