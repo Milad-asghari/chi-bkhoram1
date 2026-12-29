@@ -1207,3 +1207,125 @@ textarea { resize: vertical; line-height: 1.9; }
   line-height: 1.9;
   padding-inline-start: 4px;
 }
+
+/* ---------- Bulletproof Icon Centering ---------- */
+.icon-btn > svg,
+.ai-icon-btn > svg {
+  display: block;
+  margin: auto;
+  flex-shrink: 0;
+}
+
+.ai-head-actions .ai-icon-btn {
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  min-height: 38px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ---------- Streaming Cursor ---------- */
+.ai-stream-cursor {
+  display: inline-block;
+  width: 6px;
+  height: 15px;
+  margin-inline-start: 4px;
+  vertical-align: text-bottom;
+  border-radius: 2px;
+  background: var(--turquoise);
+  animation: aiBlink 0.9s steps(2, start) infinite;
+}
+
+@keyframes aiBlink {
+  to {
+    opacity: 0;
+  }
+}
+
+/* ---------- Reusable Location Picker ---------- */
+.loc-picker {
+  margin-top: 8px;
+  background: var(--surface);
+  border: 1px solid var(--sand);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.loc-quick-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.loc-quick-title {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.loc-quick-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.loc-quick-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--sand);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.loc-quick-btn:hover {
+  border-color: var(--turquoise);
+  background: var(--turquoise-tint);
+  color: var(--turquoise-dark);
+}
+
+.loc-search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.loc-search-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.loc-search-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 42px;
+  padding: 0 12px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.loc-results {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.loc-result-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-align: right;
+  line-height: 1.6;
+}

@@ -1,6 +1,6 @@
 import express, { type Request, type Response } from "express";
 import { z } from "zod";
-import { getAiStatusAsync, aiChatReply, aiFridgeIdeas, aiParseCondition, aiRecognizeFoodImage } from "./ai.js";
+import { getAiStatusAsync, aiChatReply, aiChatStream, aiFridgeIdeas, aiParseCondition, aiRecognizeFoodImage } from "./ai.js";
 import { cacheGet, cacheSet, TTL } from "./cache.js";
 import { getNearbyRestaurants, nominatimReverse, searchPlacesNear } from "./osm.js";
 import { clientKey, LIMITS, rateLimit } from "./ratelimit.js";
@@ -320,6 +320,53 @@ export function createApiApp(): express.Express {
     }
 
     return ok(res, { source: "ai", provider: "gemini", reply: result.data });
+  });
+
+  app.post("/api/ai/chat/stream", async (req: Request, res: Response) => {
+    const parsed = chatBodySchema.safeParse(req.body);
+    if (!parsed.success) return fail(res, 400, "پیام‌های گفت‌وگو معتبر نیست");
+
+    const rl = rateLimit(clientKey(req, "ai-chat"), LIMITS.ai.limit, LIMITS.ai.windowMs);
+    if (!rl.allowed) return tooMany(res, rl.retryAfterSec);
+
+    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
+    res.setHeader("Connection", "keep-alive");
+    res.setHeader("X-Accel-Buffering", "no");
+    res.flushHeaders?.();
+
+    const profileInput = parsed.data.profile
+      ? {
+          allergies: parsed.data.profile.allergies,
+          dietRestrictions: parsed.data.profile.dietRestrictions,
+          favoriteFoods: parsed.data.profile.favoriteFoods,
+          dislikedFoods: parsed.data.profile.dislikedFoods,
+          goal: parsed.data.profile.goal as undefined,
+          budget: parsed.data.profile.budget ?? undefined,
+          locationLabel: parsed.data.profile.locationLabel,
+        }
+      : {};
+
+    const result = await aiChatStream(
+      parsed.data.messages,
+      profileInput,
+      parsed.data.contextSummary || "",
+      (chunk) => {
+        res.write(`data: ${JSON.stringify({ type: "delta", text: chunk })}\n\n`);
+      }
+    );
+
+    if (!result.ok || !result.data) {
+      res.write(
+        `data: ${JSON.stringify({
+          type: "error",
+          error: result.error || "سرویس هوش مصنوعی پاسخ نداد؛ لطفاً دوباره تلاش کنید.",
+        })}\n\n`
+      );
+    } else {
+      res.write(`data: ${JSON.stringify({ type: "done", reply: result.data })}\n\n`);
+    }
+    res.end();
   });
 
   app.post("/api/ai/fridge-ideas", async (req: Request, res: Response) => {

@@ -7,10 +7,21 @@ export interface AiStatus {
   model: string;
 }
 
-const DEFAULT_MODEL = "gemini-helium";
+// Fast default model (minimal/no thinking latency) with automatic fallback to gemini-helium.
+const FAST_DEFAULT_MODEL = "gemini-3.5-flash-lite";
+const FALLBACK_MODEL = "gemini-helium";
+const CALL_TIMEOUT_MS = 25_000;
 
-function getGeminiModel(): string {
-  return process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
+function getPrimaryModel(): string {
+  return process.env.GEMINI_MODEL?.trim() || FAST_DEFAULT_MODEL;
+}
+
+function getAttemptModels(): string[] {
+  const primary = getPrimaryModel();
+  if (primary === FALLBACK_MODEL) {
+    return [primary, primary, FAST_DEFAULT_MODEL];
+  }
+  return [primary, primary, FALLBACK_MODEL];
 }
 
 let cachedClient: { key: string; client: GoogleGenAI } | null = null;
@@ -34,12 +45,12 @@ function getClient(): GoogleGenAI | null {
 export async function getAiStatusAsync(): Promise<AiStatus> {
   const client = getClient();
   if (!client) {
-    return { provider: "none", enabled: false, model: getGeminiModel() };
+    return { provider: "none", enabled: false, model: getPrimaryModel() };
   }
   return {
     provider: "gemini",
     enabled: true,
-    model: getGeminiModel(),
+    model: getPrimaryModel(),
   };
 }
 
@@ -48,8 +59,6 @@ export interface AiCallResult<T> {
   data: T | null;
   error?: string;
 }
-
-const CALL_TIMEOUT_MS = 48_000;
 
 function formatGeminiError(err: unknown): string {
   const msg = err instanceof Error ? err.message : String(err || "");
@@ -71,6 +80,13 @@ function formatGeminiError(err: unknown): string {
   return "در حال حاضر سرویس هوش مصنوعی پاسخ نداد؛ لطفاً دوباره تلاش کنید.";
 }
 
+function isFatalAuthError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err || "");
+  return /API_KEY_INVALID|invalid api key|free tier is not available|project-unavailable|PERMISSION_DENIED/i.test(
+    msg
+  );
+}
+
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([
@@ -83,20 +99,34 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   ]);
 }
 
-async function withRetry<T>(fn: () => Promise<T>, maxRetries = 1): Promise<T> {
-  let lastErr: unknown;
+async function runWithAttempts<T>(
+  runner: (model: string, remainingMs: number) => Promise<T | null>,
+  totalBudgetMs = 52_000
+): Promise<T> {
+  const models = getAttemptModels();
   const startedAt = Date.now();
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+  let lastErr: unknown = new Error("Empty response from model");
+
+  for (let i = 0; i < models.length; i++) {
+    const elapsed = Date.now() - startedAt;
+    const budgetLeft = totalBudgetMs - elapsed;
+    if (budgetLeft < 4_000) break;
+
+    const perAttempt = Math.min(CALL_TIMEOUT_MS, budgetLeft);
+    const model = models[i];
     try {
-      const remaining = Math.max(5_000, CALL_TIMEOUT_MS - (Date.now() - startedAt));
-      return await withTimeout(fn(), remaining);
+      const value = await withTimeout(runner(model, perAttempt), perAttempt);
+      if (value !== null && value !== undefined && value !== "") {
+        return value;
+      }
+      lastErr = new Error("Empty response from model");
     } catch (err) {
       lastErr = err;
-      const msg = err instanceof Error ? err.message : "";
-      const elapsed = Date.now() - startedAt;
-      const transient = /5\d\d|UNAVAILABLE|fetch failed/i.test(msg);
-      if (!transient || elapsed > 12_000 || attempt === maxRetries) throw err;
-      await new Promise((r) => setTimeout(r, 400 * Math.pow(2, attempt)));
+      if (isFatalAuthError(err)) throw err;
+    }
+
+    if (i < models.length - 1) {
+      await new Promise((r) => setTimeout(r, 250 * (i + 1)));
     }
   }
   throw lastErr;
@@ -146,9 +176,9 @@ export async function aiParseCondition(text: string): Promise<ParsedConditionDto
   if (!ai) return null;
 
   try {
-    const interaction = await withRetry(() =>
-      ai.interactions.create({
-        model: getGeminiModel(),
+    const j = await runWithAttempts(async (model) => {
+      const interaction = await ai.interactions.create({
+        model,
         input: text.slice(0, 500),
         system_instruction: PARSE_SYSTEM,
         generation_config: { thinking_level: "minimal" },
@@ -188,11 +218,9 @@ export async function aiParseCondition(text: string): Promise<ParsedConditionDto
             ],
           },
         },
-      })
-    );
-
-    const j = safeJsonParse<Record<string, unknown>>(interaction.output_text);
-    if (!j) return null;
+      });
+      return safeJsonParse<Record<string, unknown>>(interaction.output_text);
+    }, 18_000);
 
     const validMeals = ["breakfast", "lunch", "dinner", "snack"];
     const meal = typeof j.meal === "string" && validMeals.includes(j.meal) ? j.meal : "";
@@ -262,9 +290,9 @@ export async function aiFridgeIdeas(
   if (profile.goal) constraints.push(`هدف: ${profile.goal}`);
 
   try {
-    const interaction = await withRetry(() =>
-      ai.interactions.create({
-        model: getGeminiModel(),
+    const ideas = await runWithAttempts(async (model) => {
+      const interaction = await ai.interactions.create({
+        model,
         input: `مواد موجود: ${fridgeNames.join("، ")}\n${constraints.join("\n") || "محدودیت خاصی اعلام نشده"}`,
         system_instruction: FRIDGE_SYSTEM,
         generation_config: { thinking_level: "minimal" },
@@ -293,14 +321,10 @@ export async function aiFridgeIdeas(
             required: ["ideas"],
           },
         },
-      })
-    );
-
-    const parsed = safeJsonParse<{ ideas?: unknown }>(interaction.output_text);
-    const ideas = parsed?.ideas;
-    if (!Array.isArray(ideas)) {
-      return { ok: false, data: null, error: "پاسخ معتبری از سرویس هوش مصنوعی دریافت نشد." };
-    }
+      });
+      const parsed = safeJsonParse<{ ideas?: unknown }>(interaction.output_text);
+      return Array.isArray(parsed?.ideas) ? parsed.ideas : null;
+    });
 
     const clean = ideas
       .filter(
@@ -350,9 +374,9 @@ export async function aiRecognizeFoodImage(
   const base64Data = match[2];
 
   try {
-    const interaction = await withRetry(() =>
-      ai.interactions.create({
-        model: getGeminiModel(),
+    const items = await runWithAttempts(async (model) => {
+      const interaction = await ai.interactions.create({
+        model,
         input: [
           {
             type: "image",
@@ -378,36 +402,28 @@ export async function aiRecognizeFoodImage(
             required: ["items"],
           },
         },
-      })
-    );
+      });
+      const parsed = safeJsonParse<{ items?: unknown }>(interaction.output_text);
+      return parsed && Array.isArray(parsed.items) ? parsed.items : null;
+    });
 
-    const parsed = safeJsonParse<{ items?: unknown }>(interaction.output_text);
-    if (!parsed || !Array.isArray(parsed.items)) {
-      return { ok: false, data: null, error: "نتیجه معتبری از تصویر استخراج نشد." };
-    }
-
-    const items = parsed.items
+    const clean = items
       .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
       .map((x) => x.trim().slice(0, 40))
       .slice(0, 15);
 
-    return { ok: true, data: items };
+    return { ok: true, data: clean };
   } catch (err) {
     console.warn("[ai] recognize-fridge failed:", err instanceof Error ? err.message : err);
     return { ok: false, data: null, error: formatGeminiError(err) };
   }
 }
 
-export async function aiChatReply(
+function buildChatContext(
   messages: Array<{ role: "user" | "assistant"; content: string }>,
   profile: Partial<Profile> & { locationLabel?: string },
   contextSummary: string
-): Promise<AiCallResult<string>> {
-  const ai = getClient();
-  if (!ai) {
-    return { ok: false, data: null, error: "سرویس هوش مصنوعی در دسترس نیست." };
-  }
-
+) {
   const profileLines: string[] = [];
   if (profile.allergies?.length) profileLines.push(`آلرژی‌ها: ${profile.allergies.join("، ")}`);
   if (profile.dietRestrictions?.length)
@@ -421,18 +437,18 @@ export async function aiChatReply(
   const loc = profile.locationLabel || profile.location?.label;
   if (loc) profileLines.push(`موقعیت: ${loc}`);
 
-  const systemInstruction = `تو «دستیار چی بخورم؟» هستی؛ به فارسی روان، خلاصه، دوستانه و کاربردی کمک می‌کنی کاربر تصمیم بگیرد چه بخورد.
+  const systemInstruction = `تو «دستیار چی بخورم؟» هستی؛ به فارسی روان، بسیار کوتاه و کاربردی کمک می‌کنی کاربر تصمیم بگیرد چه بخورد.
 
-قواعد مهم:
-- هیچ قیمت، رستوران یا منوی ساختگی ذکر نکن. اگر کاربر درباره رستوران واقعی یا قیمت پرسید، بگو می‌تواند بخش «رستوران‌های نزدیک» را ببیند.
+قواعد:
+- پاسخ را خیلی خلاصه، مستقیم و خوانا بنویس (۴ تا ۶ خط کوتاه).
+- هیچ قیمت، رستوران یا منوی ساختگی نگو؛ اگر پرسیدند، بگو از بخش «رستوران‌های نزدیک» استفاده کنند.
 - آلرژی‌ها و محدودیت‌های غذایی کاربر را همیشه رعایت کن.
-- پاسخ‌ها را کوتاه و خوانا بنویس (حداکثر ۶ تا ۸ خط).
-- برای غذاهای خانگی، مواد لازم و مراحل ساده به‌همراه زمان تقریبی پخت بده.
-${profileLines.length ? "\nپروفایل کاربر:\n" + profileLines.join("\n") : ""}${contextSummary ? "\nزمینه‌ی فعلی برنامه:\n" + contextSummary : ""}`;
+- برای غذای خانگی، مواد لازم و مراحل کوتاه به‌همراه زمان تقریبی پخت بده.
+${profileLines.length ? "\nپروفایل:\n" + profileLines.join("\n") : ""}${contextSummary ? "\nزمینه:\n" + contextSummary : ""}`;
 
-  const recent = messages.slice(-10).map((m) => ({
+  const recent = messages.slice(-8).map((m) => ({
     role: m.role,
-    content: m.content.slice(0, 1500),
+    content: m.content.slice(0, 1200),
   }));
 
   const interactionInput =
@@ -450,24 +466,111 @@ ${profileLines.length ? "\nپروفایل کاربر:\n" + profileLines.join("\n
               }
         );
 
+  return { systemInstruction, interactionInput };
+}
+
+export async function aiChatReply(
+  messages: Array<{ role: "user" | "assistant"; content: string }>,
+  profile: Partial<Profile> & { locationLabel?: string },
+  contextSummary: string
+): Promise<AiCallResult<string>> {
+  const ai = getClient();
+  if (!ai) {
+    return { ok: false, data: null, error: "سرویس هوش مصنوعی در دسترس نیست." };
+  }
+
+  const { systemInstruction, interactionInput } = buildChatContext(
+    messages,
+    profile,
+    contextSummary
+  );
+
   try {
-    const interaction = await withRetry(() =>
-      ai.interactions.create({
-        model: getGeminiModel(),
+    const reply = await runWithAttempts(async (model) => {
+      const interaction = await ai.interactions.create({
+        model,
         input: interactionInput,
         system_instruction: systemInstruction,
         generation_config: { thinking_level: "minimal" },
         store: false,
-      })
-    );
+      });
+      const text = interaction.output_text?.trim();
+      return text || null;
+    });
 
-    const text = interaction.output_text?.trim();
-    if (!text) {
-      return { ok: false, data: null, error: "پاسخی از دستیار دریافت نشد." };
-    }
-    return { ok: true, data: text };
+    return { ok: true, data: reply };
   } catch (err) {
     console.warn("[ai] chat failed:", err instanceof Error ? err.message : err);
     return { ok: false, data: null, error: formatGeminiError(err) };
   }
+}
+
+export async function aiChatStream(
+  messages: Array<{ role: "user" | "assistant"; content: string }>,
+  profile: Partial<Profile> & { locationLabel?: string },
+  contextSummary: string,
+  onDelta: (chunk: string) => void
+): Promise<AiCallResult<string>> {
+  const ai = getClient();
+  if (!ai) {
+    return { ok: false, data: null, error: "سرویس هوش مصنوعی در دسترس نیست." };
+  }
+
+  const { systemInstruction, interactionInput } = buildChatContext(
+    messages,
+    profile,
+    contextSummary
+  );
+
+  const models = getAttemptModels();
+  let lastErr: unknown = new Error("Empty response from model");
+  const startedAt = Date.now();
+
+  for (let i = 0; i < models.length; i++) {
+    if (Date.now() - startedAt > 44_000) break;
+    const model = models[i];
+    let fullText = "";
+
+    try {
+      const stream = await withTimeout(
+        ai.interactions.create({
+          model,
+          input: interactionInput,
+          system_instruction: systemInstruction,
+          generation_config: { thinking_level: "minimal" },
+          stream: true,
+          store: false,
+        }),
+        CALL_TIMEOUT_MS
+      );
+
+      for await (const event of stream) {
+        if (event.event_type === "step.delta" && event.delta.type === "text" && event.delta.text) {
+          fullText += event.delta.text;
+          onDelta(event.delta.text);
+        }
+      }
+
+      if (fullText.trim()) {
+        return { ok: true, data: fullText.trim() };
+      }
+      lastErr = new Error("Empty response from model");
+    } catch (err) {
+      lastErr = err;
+      // If partial text already streamed out, do not restart a conflicting answer.
+      if (fullText.trim()) {
+        return { ok: true, data: fullText.trim() };
+      }
+      if (isFatalAuthError(err)) {
+        return { ok: false, data: null, error: formatGeminiError(err) };
+      }
+    }
+
+    if (i < models.length - 1) {
+      await new Promise((r) => setTimeout(r, 200 * (i + 1)));
+    }
+  }
+
+  console.warn("[ai] chat-stream failed:", lastErr instanceof Error ? lastErr.message : lastErr);
+  return { ok: false, data: null, error: formatGeminiError(lastErr) };
 }

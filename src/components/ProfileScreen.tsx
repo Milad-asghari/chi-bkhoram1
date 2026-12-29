@@ -8,6 +8,7 @@ import { hasGeolocation, gpsErrorHint, requestPosition } from "@/lib/gps";
 import { faNum } from "./FoodCard";
 import { Chip, EmptyState } from "./ui";
 import { PwaInstall } from "./PwaInstall";
+import { LocationPicker } from "./LocationPicker";
 
 const ALLERGY_OPTIONS = ["گلوتن", "لبنیات", "تخم‌مرغ", "آجیل و مغزها", "ماهی", "سویا"];
 const DIET_OPTIONS = ["گیاه‌خواری", "وگان", "کم‌کربوهیدرات", "کتو", "بدون گلوتن", "بدون لبنیات"];
@@ -23,6 +24,7 @@ interface Props {
 export function ProfileScreen({ profile, onChange, onFeedbackClear, feedbackCount, toast }: Props) {
   const ct = computeCalorieTarget(profile);
   const [gpsHint, setGpsHint] = useState("");
+  const [manualOpen, setManualOpen] = useState(false);
 
   function toggle(list: string[], value: string): string[] {
     return list.includes(value) ? list.filter((x) => x !== value) : [...list, value];
@@ -30,7 +32,8 @@ export function ProfileScreen({ profile, onChange, onFeedbackClear, feedbackCoun
 
   async function startGps() {
     if (!hasGeolocation()) {
-      setGpsHint("مرورگر شما پشتیبانی از GPS ندارد؛ از بخش رستوران‌ها موقعیت را دستی انتخاب کنید");
+      setGpsHint("مرورگر شما پشتیبانی از GPS ندارد؛ از لیست زیر شهر خود را انتخاب کنید.");
+      setManualOpen(true);
       return;
     }
     setGpsHint("");
@@ -39,7 +42,8 @@ export function ProfileScreen({ profile, onChange, onFeedbackClear, feedbackCoun
     if (!out.position) {
       const msg = gpsErrorHint(out.error);
       setGpsHint(msg);
-      toast("دریافت موقعیت ناموفق بود — راهنمای زیر را ببینید");
+      setManualOpen(true);
+      toast("دریافت موقعیت ناموفق بود — شهر را از لیست زیر انتخاب کنید");
       return;
     }
     const { latitude, longitude } = out.position.coords;
@@ -207,7 +211,7 @@ export function ProfileScreen({ profile, onChange, onFeedbackClear, feedbackCoun
         <div className="field">
           <label htmlFor="p-budget">
             بودجه‌ی معمول (تومان)
-            <span className="optional-tag">تا اتصال منبع قیمت رسمی روی پیشنهادها اعمال نمی‌شود</span>
+            <span className="optional-tag">اختیاری</span>
           </label>
           <input
             id="p-budget"
@@ -222,14 +226,33 @@ export function ProfileScreen({ profile, onChange, onFeedbackClear, feedbackCoun
         <div className="field">
           <label>موقعیت مکانی</label>
           <div className="chip-row">
-            <button type="button" className="btn-ghost" onClick={startGps}>📍 دریافت با GPS</button>
+            <button type="button" className="btn-ghost" onClick={startGps}>
+              📍 دریافت با GPS
+            </button>
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={() => setManualOpen((v) => !v)}
+            >
+              🗺️ انتخاب از لیست شهرها
+            </button>
           </div>
           <p className="location-status">
             {profile.location
               ? `موقعیت فعلی: ${profile.location.label}`
-              : "موقعیتی ثبت نشده — برای رستوران‌های نزدیک لازم است. انتخاب دستی استان/شهر در بخش «رستوران‌های نزدیک» انجام می‌شود."}
+              : "موقعیتی ثبت نشده — می‌توانید با GPS یا انتخاب دستی شهر تنظیم کنید."}
           </p>
           {gpsHint && <p className="gps-hint">{gpsHint}</p>}
+          {manualOpen && (
+            <LocationPicker
+              onSelect={(loc) => {
+                onChange({ location: loc });
+                setManualOpen(false);
+                setGpsHint("");
+                toast(`موقعیت روی «${loc.city || loc.label}» تنظیم شد ✓`);
+              }}
+            />
+          )}
         </div>
 
         {ct.status === "ok" && ct.daily ? (

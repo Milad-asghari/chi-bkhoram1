@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { IRAN_PROVINCES } from "@/lib/cities";
 import { hasGeolocation, gpsErrorHint, requestPosition } from "@/lib/gps";
 import type { AppLocation, RealRestaurant } from "@/lib/types";
 import { RestaurantCard } from "./RestaurantCard";
+import { LocationPicker } from "./LocationPicker";
 import { Spinner, EmptyState, ErrorBanner, Chip } from "./ui";
 import { faNum } from "./FoodCard";
 
@@ -37,12 +37,7 @@ export function RestaurantsScreen({ location, setLocation, subtitle, initialType
   const [fetchedAt, setFetchedAt] = useState("");
   const [gpsBusy, setGpsBusy] = useState(false);
   const [gpsHint, setGpsHint] = useState("");
-  const [manualOpen, setManualOpen] = useState(false);
-  const [province, setProvince] = useState("");
-  const [city, setCity] = useState("");
-  const [neighQuery, setNeighQuery] = useState("");
-  const [neighResults, setNeighResults] = useState<{ name: string; displayName: string; lat: number; lng: number }[] | null>(null);
-  const [neighBusy, setNeighBusy] = useState(false);
+  const [manualOpen, setManualOpen] = useState(!location?.coords);
   const autoFetched = useRef(false);
 
   const coords = location?.coords;
@@ -141,54 +136,15 @@ export function RestaurantsScreen({ location, setLocation, subtitle, initialType
     }
   }
 
-  async function searchNeighborhood() {
-    if (!city || !neighQuery.trim()) return;
-    const c = IRAN_PROVINCES.find((p) => p.name === province)?.cities.find((x) => x.name === city);
-    if (!c) return;
-    setNeighBusy(true);
-    try {
-      const res = await fetch(`/api/geo/search?q=${encodeURIComponent(neighQuery.trim())}&lat=${c.lat}&lng=${c.lng}&spanKm=15`);
-      const j = await res.json();
-      if (j.ok) setNeighResults(j.places);
-      else setNeighResults([]);
-    } catch {
-      setNeighResults([]);
-    } finally {
-      setNeighBusy(false);
+  function handlePickedLocation(loc: AppLocation) {
+    setLocation(loc);
+    setManualOpen(false);
+    setGpsHint("");
+    autoFetched.current = true;
+    toast(`موقعیت روی «${loc.city || loc.label}» تنظیم شد`);
+    if (loc.coords) {
+      void fetchRestaurantsWith(loc.coords.lat, loc.coords.lng);
     }
-  }
-
-  function useCityCoords() {
-    const c = IRAN_PROVINCES.find((p) => p.name === province)?.cities.find((x) => x.name === city);
-    if (!c) return;
-    setLocation({
-      mode: "manual",
-      province,
-      city,
-      neighborhood: "",
-      label: `${province}، ${city}`,
-      coords: { lat: c.lat, lng: c.lng },
-      resolvedAt: new Date().toISOString(),
-    });
-    autoFetched.current = true;
-    setManualOpen(false);
-    fetchRestaurantsWith(c.lat, c.lng);
-  }
-
-  function useNeighborhood(n: { name: string; lat: number; lng: number }) {
-    setLocation({
-      mode: "manual",
-      province,
-      city,
-      neighborhood: n.name,
-      label: `${province}، ${city}، ${n.name}`,
-      coords: { lat: n.lat, lng: n.lng },
-      resolvedAt: new Date().toISOString(),
-    });
-    autoFetched.current = true;
-    setManualOpen(false);
-    setNeighResults(null);
-    fetchRestaurantsWith(n.lat, n.lng);
   }
 
   async function fetchRestaurantsWith(lat: number, lng: number) {
@@ -207,16 +163,13 @@ export function RestaurantsScreen({ location, setLocation, subtitle, initialType
     }
   }
 
-  const citiesOfProvince = province ? IRAN_PROVINCES.find((p) => p.name === province)!.cities : [];
-
   return (
     <section id="screen-restaurants" className="screen active" aria-label="رستوران‌های نزدیک">
       <div className="screen-header">
         <h2>🍴 رستوران‌های نزدیک</h2>
       </div>
       <p className="screen-subtitle">
-        جست‌وجوی واقعی بر اساس داده‌ی OpenStreetMap. منو و قیمت رستوران‌ها در این نسخه نمایش داده
-        نمی‌شود چون منبع رسمی و مجازی برایشان وجود ندارد.
+        جست‌وجوی واقعی رستوران‌ها، فست‌فودها و کافه‌های اطراف بر اساس داده‌ی OpenStreetMap.
       </p>
 
       {/* موقعیت */}
@@ -237,67 +190,7 @@ export function RestaurantsScreen({ location, setLocation, subtitle, initialType
         {gpsHint && <p className="gps-hint">{gpsHint}</p>}
 
         {manualOpen && (
-          <div className="location-picker" style={{ background: "var(--surface)", border: "1px solid var(--sand)", borderRadius: 14, padding: 12 }}>
-            <select
-              value={province}
-              onChange={(e) => {
-                setProvince(e.target.value);
-                setCity("");
-                setNeighResults(null);
-              }}
-              aria-label="استان"
-            >
-              <option value="">— استان را انتخاب کنید —</option>
-              {IRAN_PROVINCES.map((p) => (
-                <option key={p.name} value={p.name}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-            <select
-              value={city}
-              onChange={(e) => setCity(e.target.value)}
-              disabled={!province}
-              aria-label="شهر"
-            >
-              <option value="">— شهر را انتخاب کنید —</option>
-              {citiesOfProvince.map((c) => (
-                <option key={c.name} value={c.name}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-            <button type="button" className="btn-secondary" onClick={useCityCoords} disabled={!city}>
-              جست‌وجوی رستوران‌ها در «{city || "شهر"}»
-            </button>
-            <div style={{ display: "flex", gap: 6 }}>
-              <input
-                type="text"
-                placeholder="🔍 جست‌وجوی محله یا مکان در شهر (مثل: ونک)"
-                value={neighQuery}
-                onChange={(e) => setNeighQuery(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && searchNeighborhood()}
-                disabled={!city}
-              />
-              <button type="button" className="btn-secondary" style={{ width: "auto" }} onClick={searchNeighborhood} disabled={!city || neighBusy}>
-                {neighBusy ? "…" : "جست‌وجو"}
-              </button>
-            </div>
-            {neighResults && neighResults.length > 0 && (
-              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                {neighResults.slice(0, 8).map((n, i) => (
-                  <button key={i} type="button" className="btn-ghost" style={{ textAlign: "right" }} onClick={() => useNeighborhood(n)}>
-                    📍 {n.name} — {n.displayName.split("،").slice(1, 3).join("، ")}
-                  </button>
-                ))}
-              </div>
-            )}
-            {neighResults && neighResults.length === 0 && (
-              <p className="empty-state" style={{ padding: "10px" }}>
-                مکانی با این نام در این شهر پیدا نشد.
-              </p>
-            )}
-          </div>
+          <LocationPicker onSelect={handlePickedLocation} />
         )}
       </div>
 

@@ -52,6 +52,7 @@ export function AiAssistant({ open, onClose, profile, contextSummary }: Props) {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [streamingText, setStreamingText] = useState("");
   const [notice, setNotice] = useState("");
   const [lastFailedText, setLastFailedText] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -59,7 +60,7 @@ export function AiAssistant({ open, onClose, profile, contextSummary }: Props) {
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, busy, notice]);
+  }, [messages, busy, streamingText, notice]);
 
   useEffect(() => {
     if (open) {
@@ -77,6 +78,98 @@ export function AiAssistant({ open, onClose, profile, contextSummary }: Props) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, onClose]);
 
+  function buildPayload(history: Msg[]) {
+    return JSON.stringify({
+      messages: history.slice(-8),
+      profile: {
+        allergies: profile.allergies,
+        dietRestrictions: profile.dietRestrictions,
+        favoriteFoods: profile.favoriteFoods,
+        dislikedFoods: profile.dislikedFoods,
+        goal: profile.goal,
+        budget: profile.budget,
+        locationLabel: profile.location?.label,
+      },
+      contextSummary,
+    });
+  }
+
+  async function tryStreamChat(history: Msg[]): Promise<{ ok: boolean; reply?: string; error?: string }> {
+    const res = await fetch("/api/ai/chat/stream", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: buildPayload(history),
+    });
+
+    if (!res.ok || !res.body) {
+      return { ok: false };
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let accumulated = "";
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      const chunks = buffer.split("\n\n");
+      buffer = chunks.pop() ?? "";
+
+      for (const chunk of chunks) {
+        const line = chunk
+          .split("\n")
+          .find((l) => l.startsWith("data:"));
+        if (!line) continue;
+        const raw = line.slice(5).trim();
+        if (!raw) continue;
+        try {
+          const evt = JSON.parse(raw) as {
+            type?: string;
+            text?: string;
+            reply?: string;
+            error?: string;
+          };
+          if (evt.type === "delta" && evt.text) {
+            accumulated += evt.text;
+            setStreamingText(accumulated);
+          } else if (evt.type === "done" && evt.reply) {
+            return { ok: true, reply: evt.reply };
+          } else if (evt.type === "error") {
+            return { ok: false, error: evt.error };
+          }
+        } catch {
+          // Ignore malformed chunk and continue reading.
+        }
+      }
+    }
+
+    if (accumulated.trim()) {
+      return { ok: true, reply: accumulated.trim() };
+    }
+    return { ok: false };
+  }
+
+  async function tryJsonChat(history: Msg[]): Promise<{ ok: boolean; reply?: string; error?: string }> {
+    const res = await fetch("/api/ai/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: buildPayload(history),
+    });
+    const j = (await res.json()) as {
+      ok?: boolean;
+      reply?: string | null;
+      message?: string;
+      error?: string;
+    };
+    if (j.ok && j.reply) {
+      return { ok: true, reply: j.reply };
+    }
+    return { ok: false, error: j.error || j.message };
+  }
+
   async function sendText(rawText: string, reuseHistory?: Msg[]) {
     const text = rawText.trim();
     if (!text || busy) return;
@@ -85,40 +178,35 @@ export function AiAssistant({ open, onClose, profile, contextSummary }: Props) {
     setMessages(next);
     setInput("");
     setBusy(true);
+    setStreamingText("");
     setNotice("");
     setLastFailedText(null);
 
     try {
-      const res = await fetch("/api/ai/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          messages: next.slice(-10),
-          profile: {
-            allergies: profile.allergies,
-            dietRestrictions: profile.dietRestrictions,
-            favoriteFoods: profile.favoriteFoods,
-            dislikedFoods: profile.dislikedFoods,
-            goal: profile.goal,
-            budget: profile.budget,
-            locationLabel: profile.location?.label,
-          },
-          contextSummary,
-        }),
-      });
-      const j = (await res.json()) as {
-        ok?: boolean;
-        reply?: string | null;
-        message?: string;
-        error?: string;
-      };
-      if (j.ok && j.reply) {
-        setMessages((m) => [...m, { role: "assistant", content: j.reply! }]);
+      // Attempt 1: SSE streaming for fastest perceived response.
+      let result: { ok: boolean; reply?: string; error?: string };
+      try {
+        result = await tryStreamChat(next);
+      } catch {
+        result = { ok: false };
+      }
+
+      // Attempt 2: Automatic fallback to standard JSON endpoint if stream produced no answer.
+      if (!result.ok && !/کلید API|billing|سقف درخواست/i.test(result.error || "")) {
+        setStreamingText("");
+        result = await tryJsonChat(next);
+      }
+
+      if (result.ok && result.reply) {
+        setStreamingText("");
+        setMessages((m) => [...m, { role: "assistant", content: result.reply! }]);
       } else {
-        setNotice(j.error || j.message || "پاسخی دریافت نشد؛ لطفاً دوباره تلاش کنید.");
+        setStreamingText("");
+        setNotice(result.error || "پاسخی دریافت نشد؛ لطفاً دوباره تلاش کنید.");
         setLastFailedText(text);
       }
     } catch {
+      setStreamingText("");
       setNotice("ارتباط با سرور برقرار نشد؛ لطفاً دوباره تلاش کنید.");
       setLastFailedText(text);
     } finally {
@@ -136,6 +224,7 @@ export function AiAssistant({ open, onClose, profile, contextSummary }: Props) {
   function handleClear() {
     if (busy) return;
     setMessages([]);
+    setStreamingText("");
     setNotice("");
     setLastFailedText(null);
   }
@@ -163,17 +252,22 @@ export function AiAssistant({ open, onClose, profile, contextSummary }: Props) {
             {messages.length > 0 && (
               <button
                 type="button"
-                className="icon-btn"
+                className="icon-btn ai-icon-btn"
                 onClick={handleClear}
                 aria-label="پاک کردن گفت‌وگو"
                 title="پاک کردن گفت‌وگو"
                 disabled={busy}
               >
-                <Trash2 size={16} />
+                <Trash2 size={16} strokeWidth={2} aria-hidden="true" />
               </button>
             )}
-            <button type="button" className="icon-btn" onClick={onClose} aria-label="بستن">
-              <X size={18} />
+            <button
+              type="button"
+              className="icon-btn ai-icon-btn"
+              onClick={onClose}
+              aria-label="بستن"
+            >
+              <X size={18} strokeWidth={2} aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -207,7 +301,14 @@ export function AiAssistant({ open, onClose, profile, contextSummary }: Props) {
             </div>
           ))}
 
-          {busy && <Spinner text="دستیار در حال نوشتن…" />}
+          {streamingText && (
+            <div className="ai-msg assistant">
+              {renderFormattedText(streamingText)}
+              <span className="ai-stream-cursor" aria-hidden="true" />
+            </div>
+          )}
+
+          {busy && !streamingText && <Spinner text="دستیار در حال نوشتن…" />}
 
           {notice && (
             <div className="error-banner ai-error-row" role="alert">
